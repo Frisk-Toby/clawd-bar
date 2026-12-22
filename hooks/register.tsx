@@ -398,7 +398,8 @@ export const register: Register = on => {
     }
     // 先挑出能上场的,再叠小动作(打瞌睡从上场的最左边一只开始);动作换了图,按预算再复核一遍,超了从左边少站一只。
     // 冬季:背景跟着小人一段段铺满左侧;少站一只就重新平分一次。
-    const stagePx = columns * PX_PER_COL - right + 40
+    // 加 120:按真机截图校准(2026-12-22),左侧实际比这套估算宽约 100px;估多了只会裁掉最左边的空景。
+    const stagePx = columns * PX_PER_COL - right + 120
     const cast = fitCrew(lineup(v, p, now, p.count > 0 ? p.count : COSTUMES.length, winter), columns, right, a => actorSvg(a).length, SVG_BUDGET - fixed)
     const scenic = (list: typeof cast) => (winter && list.length > 0 ? withScene(list, stagePx) : list)
     let crew = applyAntics(scenic(cast), x)

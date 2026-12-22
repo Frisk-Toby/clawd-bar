@@ -30,8 +30,8 @@ export type Actor = {
   sleep?: boolean
   /** 刚被吵醒(头顶感叹号)。 */
   alarm?: boolean
-  /** 冬季主题:这只身后那一段背景(从整幅的 x 起,宽 w,整幅宽 total,单位是像素格)。 */
-  scene?: { x: number; w: number; total: number }
+  /** 冬季主题:这只身后那一段背景(从整幅的 x 起,宽 w,整幅宽 total;bleed 是最左那只左边多出来的一截空景,seams 是小人之间空当的位置;单位都是像素格)。 */
+  scene?: { x: number; w: number; total: number; bleed: number; seams: number[] }
 }
 
 /** 一格像素画显示成多少屏幕像素。 */
@@ -100,14 +100,20 @@ export const actorW = (a: Actor) => (a.scene ? Math.round(a.scene.w * SCALE) : s
  * 冬季背景:把左侧平分给每只角色,各画各的一段,拼起来是连续的一整幅。
  * 不用一张大图垫底:那要 position=absolute 叠放,桌面版收不收没验证过,拒收一次整条就熔断。
  */
+/** 最左边至少留这么宽的空景(屏幕像素):宽度估多了,裁掉的只是风景,不会切到小人。 */
+const SPARE = 40
 export const withScene = (all: Actor[], px: number): Actor[] => {
   // 每段一样宽,按最宽的那只算;站不下就从左边减人。
   const widest = (list: Actor[]) => Math.ceil(Math.max(...list.map(a => spanOf(a.costume))) / 4) * 4
   let crew = all
-  while (crew.length > 1 && widest(crew) * SCALE * crew.length > px) crew = crew.slice(1)
+  while (crew.length > 1 && widest(crew) * SCALE * crew.length > px - SPARE) crew = crew.slice(1)
   // 屏幕宽取 5 的倍数,正好是 4 格,接缝处不会有半个像素。
-  const w = Math.max(widest(crew), Math.floor(px / crew.length / 5) * 4)
-  return crew.map((a, i) => ({ ...a, scene: { x: i * w, w, total: w * crew.length } }))
+  const w = Math.max(widest(crew), Math.floor((px - SPARE) / crew.length / 5) * 4)
+  // 平分剩下的零头,全给最左边那只当空景,整幅正好铺到头。
+  const bleed = Math.max(0, Math.floor(px / 5) * 4 - w * crew.length)
+  const total = bleed + w * crew.length
+  const seams = [...(bleed > 40 ? [bleed / 2] : []), ...crew.map((_, i) => bleed + i * w), total - 6]
+  return crew.map((a, i) => ({ ...a, scene: { x: i === 0 ? 0 : bleed + i * w, w: i === 0 ? w + bleed : w, total, bleed: i === 0 ? bleed : 0, seams } }))
 }
 
 export const actorSvg = (a: Actor) => {
@@ -123,9 +129,10 @@ export const actorSvg = (a: Actor) => {
   const tag = raw.slice(0, at).replace(/viewBox="[^"]*" width="[^"]*" height="[^"]*"/, `viewBox="${box}" width="${actorW(a)}" height="${SHOW_H}"`)
   if (!s) return tag + raw.slice(at)
   const k = VIEW_H / rows
-  const tx = (s.w - spanOf(c)) / 2 + left * k
+  const tx = s.bleed + (s.w - s.bleed - spanOf(c)) / 2 + left * k
+  const { back, front } = backdrop(s.x, s.w, s.total, VIEW_H, s.seams)
   const pos = k === 1 ? `translate(${Math.floor(tx)} ${-top})` : `translate(${tx.toFixed(2)} ${(-top * k).toFixed(2)}) scale(${k.toFixed(4)})`
-  return `${tag}${backdrop(s.x, s.w, s.total, VIEW_H)}<g transform="${pos}">${raw.slice(at, -6)}</g></svg>`
+  return `${tag}${back}<g transform="${pos}">${raw.slice(at, -6)}</g><g pointer-events="none">${front}</g></svg>`
 }
 
 const bodySvg = (a: Actor) =>
