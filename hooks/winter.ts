@@ -1,4 +1,4 @@
-// 冬季主题:小人身后一整幅雪景(天光、远山、雪坡、挂雪的松树、厚雪地)加三层大雪。
+// 冬季主题:背景透明,只有三层飘雪、脚下一层堆起来的雪,和几只带脸的雪花精灵。不画天空和远景(有底色就有边界,融不进窄条)。
 // 三层雪的速度和摆幅取自 Claude Code 2.1.352 自带的「Winter 2026」季节(/buddy),雪量加大;动画用 SMIL。
 import type { Prefs } from '../types'
 
@@ -7,22 +7,15 @@ const CELL_H = 4
 /** 原版每 80ms 走一格节拍。 */
 const TICK_S = 0.08
 
-// 插件读不到深浅主题:雪景自己带一层淡蓝天光,白雪在浅底上也托得出来,在深底上像雪夜。
-const SKY = '#bcd3e6'
-const PEAK = '#a9c3d9'
-const PEAK_SNOW = '#e9f2fa'
-const HILL = '#d3e3f0'
-const LAND = '#fbfdff'
-const LAND_SHADE = '#c3d8e9'
-const PINE = '#4f7c86'
-const PINE_DARK = '#3d646f'
-const TRUNK = '#7a5a48'
+// 插件读不到深浅主题:雪花用浅冰蓝,浅底深底都看得见;积雪是白的,顶上描一道淡蓝边。
+const LAND = '#ffffff'
+const LAND_EDGE = '#bfd8ea'
 
-/** 远、中、近三层雪:每 100 平方像素几片、速度(行/拍)、左右摆幅(列)、透明度。 */
+/** 远、中、近三层雪:每 100 平方像素几片、速度(行/拍)、左右摆幅(列)、颜色。 */
 const LAYERS = [
-  { per: 1.1, speed: 0.12, sway: 0.6, op: 0.75 },
-  { per: 0.75, speed: 0.2, sway: 1.2, op: 0.95 },
-  { per: 0.16, speed: 0.32, sway: 2, op: 1 },
+  { per: 0.8, speed: 0.12, sway: 0.6, color: '#c6dbea' },
+  { per: 0.5, speed: 0.2, sway: 1.2, color: '#a6c8e0' },
+  { per: 0.13, speed: 0.32, sway: 2, color: '#86b4d8' },
 ]
 
 /** 只由三个数决定的 [0,1) 伪随机。 */
@@ -42,7 +35,7 @@ const r1 = (v: number) => +v.toFixed(1)
 export const snowfall = (w: number, h: number, seed: number, layers = [0, 1, 2]): string => {
   let out = ''
   for (const k of layers) {
-    const { per, speed, sway, op } = LAYERS[k]
+    const { per, speed, sway, color } = LAYERS[k]
     const all = Math.max(2, Math.round((w * h * per) / 100))
     // 每层分两组,快慢和摆动错开,看不出是一整片在动。
     for (const g of [0, 1]) {
@@ -62,7 +55,7 @@ export const snowfall = (w: number, h: number, seed: number, layers = [0, 1, 2])
       const s = r1(sway * CELL_W)
       out +=
         `<g><animateTransform attributeName="transform" type="translate" values="${-s} 0;${s} 0;${-s} 0" dur="5.6s" begin="-${g === 0 ? 0 : 2.1}s" calcMode="spline" keyTimes="0;.5;1" keySplines=".45 0 .55 1;.45 0 .55 1" repeatCount="indefinite"/>` +
-        `<path stroke="#fff"${op < 1 ? ` opacity="${op}"` : ''} d="${d}">` +
+        `<path stroke="${color}" d="${d}">` +
         `<animateTransform attributeName="transform" type="translate" values="0 .5;0 ${h + 0.5}" dur="${dur}s" repeatCount="indefinite"/></path></g>`
     }
   }
@@ -91,87 +84,66 @@ const strip = (x0: number, w: number, h: number, top: (x: number) => number, fil
   return `<path fill="${fill}" d="${d}V${h}z"/>`
 }
 
+/** 一层积雪:白色,顶上一道淡蓝边。 */
+const pile = (x0: number, w: number, h: number, top: (x: number) => number): string =>
+  strip(x0, w, h, x => (top(x) >= 0.5 ? top(x) + 1 : 0), LAND_EDGE) + strip(x0, w, h, top, LAND)
+
 /** 展开面板夜景最底下铺一层起伏的雪。 */
 export const ground = (w: number, h: number): string =>
-  strip(0, w, h, x => 2.5 + 1.2 * Math.sin(x * 0.09) + Math.sin(x * 0.23), LAND)
+  pile(0, w, h, x => 2 + 1.2 * Math.sin(x * 0.09) + Math.sin(x * 0.23))
 
-/** 挂雪的松树,树干底在 (x, y);每层枝叶顶上压一条雪,右半边暗一点。 */
-const pine = (x: number, y: number, big: boolean): string => {
-  const rows = big ? [1, 3, 5, 3, 5, 7, 5, 7, 9] : [1, 3, 5, 3, 5, 7]
-  const snowy = [0, 1, 3, 6]
-  const top = y - rows.length - 1
-  let green = ''
-  let dark = ''
-  let snow = ''
-  rows.forEach((n, i) => {
-    const half = (n - 1) / 2
-    const row = `M${x - half} ${top + i}h${n}v1h-${n}z`
-    if (snowy.includes(i)) snow += row
-    else {
-      green += row
-      dark += `M${x + 1} ${top + i}h${half}v1h-${half}z`
-    }
-  })
-  return `<path fill="${TRUNK}" d="M${x} ${y - 1}h1v1h-1z"/><path fill="${PINE}" d="${green}"/><path fill="${PINE_DARK}" d="${dark}"/><path fill="${LAND}" d="${snow}"/>`
+/** 雪花精灵:六角雪花,中间一张小圆脸。 */
+const SPRITE = [
+  '......a......',
+  '..a..aaa..a..',
+  '.aa...a...aa.',
+  '...a.bbb.a...',
+  '....bbbbb....',
+  '.a.bkbbbkb.a.',
+  'aaabkbbbkbaaa',
+  '.a.bpbkbpb.a.',
+  '....bbbbb....',
+  '...a.bbb.a...',
+  '.aa...a...aa.',
+  '..a..aaa..a..',
+  '......a......',
+]
+const SPRITE_COLOR: Record<string, string> = { a: '#7fb2dc', b: '#d6e9f8', k: '#33475c', p: '#f3b3bd' }
+const spritePaths = Object.keys(SPRITE_COLOR).map(c => {
+  let d = ''
+  SPRITE.forEach((row, y) => [...row].forEach((ch, x) => { if (ch === c) d += `M${x} ${y}h1v1h-1z` }))
+  return `<path fill="${SPRITE_COLOR[c]}" d="${d}"/>`
+}).join('')
+
+/** 飘在 (x, y) 的一只:慢慢上下浮、轻轻左右晃,隔几秒眨一下眼。 */
+const flakeling = (x: number, y: number, n: number): string => {
+  const smooth = 'calcMode="spline" keyTimes="0;.5;1" keySplines=".45 0 .55 1;.45 0 .55 1" repeatCount="indefinite"'
+  return (
+    `<g transform="translate(${x} ${y})"><g><animateTransform attributeName="transform" type="translate" values="0 0;0 4;0 0" dur="${r1(3.4 + n * 0.5)}s" ${smooth}/>` +
+    `<g><animateTransform attributeName="transform" type="translate" values="-1.5 0;1.5 0;-1.5 0" dur="${r1(4.6 + n * 0.7)}s" ${smooth}/>${spritePaths}` +
+    `<path fill="${SPRITE_COLOR.b}" opacity="0" d="M4 5h1v1h-1zm4 0h1v1h-1z"><animate attributeName="opacity" calcMode="discrete" values="0;1;0" keyTimes="0;.94;.98" dur="${r1(3.8 + n * 0.6)}s" repeatCount="indefinite"/></path></g></g></g>`
+  )
 }
 
-/** 三角波:0→1→0,做山形。 */
-const tri = (x: number, period: number) => 1 - Math.abs(((((x % period) + period) % period) / period) * 2 - 1)
-
 /**
- * 平时那一条的雪景,整幅宽 total、高 h,这里只画 [x0, x0+w) 这一段;地形都按整幅的坐标算,相邻两段接得上。
- * seams 是小人之间的空当(整幅坐标),松树和雪堆放在那里,不挡小人。
- * back 垫在小人身后,front 盖在小人前面(近处的大雪花和脚边的雪堆)。
+ * 平时那一条的冬景,整幅宽 total、高 h,这里只画 [x0, x0+w) 这一段;积雪按整幅的坐标算,相邻两段接得上。
+ * seams 是小人之间的空当(整幅坐标):雪在那里堆得高一些,隔两个空当飘一只雪花精灵。
+ * back 垫在小人身后,front 盖在小人前面(只有脚边薄薄一层雪;雪花不往脸上落)。
  */
 export const backdrop = (x0: number, w: number, total: number, h: number, seams: number[]): { back: string; front: string } => {
-  // 整幅两头各 40 像素渐渐收掉,不留硬边。
-  const EDGE = 40
-  const near = (x: number) => Math.max(0, Math.min(1, x / EDGE, (total - x) / EDGE))
-  const ease = (x: number) => near(x) ** 2 * (3 - 2 * near(x))
-  const peak = (x: number) => (6 + 9 * tri(x + 13, 62) + 5 * tri(x + 40, 37)) * ease(x)
-  const hill = (x: number) => (7.5 + 2.5 * Math.sin(x * 0.045 + 1) + 1.2 * Math.sin(x * 0.13)) * ease(x)
-  const land = (x: number) => (3.6 + 0.9 * Math.sin(x * 0.07) + 0.6 * Math.sin(x * 0.19 + 2)) * Math.min(1, near(x) * 2)
-
-  // 天光:上淡下浓的淡蓝;只有两头的淡出段才切成小条。
-  let sky = ''
-  let from = -1
-  for (let x = 0; x <= w; x += 4) {
-    const o = x < w ? ease(x0 + x + 2) : 0
-    if (o >= 0.99) {
-      if (from < 0) from = x
-      continue
-    }
-    if (from >= 0) sky += `<rect x="${from}" width="${x - from}" height="${h}"/>`
-    from = -1
-    if (o > 0.02) sky += `<rect x="${x}" width="4" height="${h}" opacity="${+o.toFixed(2)}"/>`
-  }
-
-  let trees = ''
-  let banks = ''
+  // 两头的积雪慢慢变薄到没有,不留边界。
+  const near = (x: number) => Math.max(0, Math.min(1, x / 40, (total - x) / 24))
+  const mound = (x: number) => seams.reduce((m, s, i) => Math.max(m, (2 + 2 * noise(5, i)) * Math.exp(-(((x - s) / (8 + 5 * noise(6, i))) ** 2))), 0)
+  const land = (x: number) => (1.7 + 0.5 * Math.sin(x * 0.11) + 0.4 * Math.sin(x * 0.27 + 2) + mound(x)) * near(x)
+  let friends = ''
   seams.forEach((s, i) => {
-    if (near(s) < 0.6 || s + 16 < x0 || s - 12 > x0 + w) return
-    const x = Math.round(s - x0)
-    const foot = h - 3
-    const kind = noise(5, i)
-    trees += pine(x - 4, foot, kind < 0.6) + pine(x + 4, foot + 1, kind >= 0.6)
-    if (kind > 0.35) trees += pine(x + 10, foot, false)
-    // 脚边的小雪堆:三级台阶,压在树根前面。
-    banks += `<path fill="${LAND}" d="M${x - 8} ${h}v-1h3v-1h3v-1h6v1h3v1h4v1z"/>`
+    // 每只整个画在空当右边那一段里,不会被段边切开。
+    if (i % 3 !== 1 || s < x0 || s >= x0 + w || s + 18 > total) return
+    friends += flakeling(Math.round(s - x0) + 2, 1 + (i % 2) * 3, i % 4)
   })
   return {
-    back:
-      `<defs><linearGradient id="sk" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="${h}"><stop offset="0" stop-color="${SKY}" stop-opacity=".08"/><stop offset=".5" stop-color="${SKY}" stop-opacity=".85"/><stop offset="1" stop-color="${SKY}"/></linearGradient></defs>` +
-      `<g fill="url(#sk)">${sky}</g>` +
-      // 远山:先整座白的,再盖一层低一截的蓝灰山体,露出来的就是山顶积雪。
-      strip(x0, w, h, peak, PEAK_SNOW) +
-      strip(x0, w, h, x => (peak(x) > 13 ? peak(x) - 3 - (Math.round(x / 2) % 2) : peak(x)), PEAK) +
-      strip(x0, w, h, hill, HILL) +
-      snowfall(w, h, 100 + x0, [0]) +
-      trees +
-      strip(x0, w, h, x => (land(x) > 0 ? land(x) + 1 : 0), LAND_SHADE) +
-      strip(x0, w, h, land, LAND) +
-      snowfall(w, h, 300 + x0, [1]),
-    front: banks + snowfall(w, h, 500 + x0, [2]),
+    back: snowfall(w, h, 100 + x0) + pile(x0, w, h, land) + friends,
+    front: strip(x0, w, h, x => (0.9 + 0.7 * Math.sin(x * 0.21)) * near(x), LAND),
   }
 }
 
