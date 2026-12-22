@@ -7,7 +7,7 @@
 它们陪你写代码，也替你盯着 prompt 缓存还剩多久。
 
 <img src="https://img.shields.io/badge/Claude_Code-plugin-d97757?style=flat-square" alt="Claude Code plugin">
-<img src="https://img.shields.io/badge/版本-1.2.0-c96c4f?style=flat-square" alt="version">
+<img src="https://img.shields.io/badge/版本-1.2.1-c96c4f?style=flat-square" alt="version">
 <img src="https://img.shields.io/badge/角色-17_个职业-e7b64f?style=flat-square" alt="17 costumes">
 <img src="https://img.shields.io/badge/测试-27_通过-7fc8a9?style=flat-square" alt="tests">
 <a href="https://github.com/Frisk-Toby/clawd-bar/releases/latest"><img src="https://img.shields.io/github/v/release/Frisk-Toby/clawd-bar?style=flat-square&color=b39ae6&label=发行版" alt="release"></a>
@@ -67,7 +67,7 @@
 
 ## ✦ 冬季主题
 
-12 月到次年 2 月自动下雪：雪花、极光和冰面铺在小人身后，滑冰的和堆雪人的两只常驻在进度条旁边，拆礼物的也会来轮班。
+12 月到次年 2 月自动下雪：雪山、松树、厚雪地铺在小人身后，大雪一直下，滑冰的和堆雪人的两只常驻在进度条旁边，拆礼物的也会来轮班。
 
 想手动开关，点 ☾ 展开后按 ❄,或者用 `/clawd 主题 <冬季|关|自动>`。
 

@@ -43,7 +43,7 @@
 | `hooks/register.tsx` | 入口：注册所有事件、画出整条窄带 |
 | `hooks/state.ts` | 常量、颜色、共享状态、缓存计时、上下文占用 |
 | `hooks/crew.ts` | 角色队伍：站几只、怎么排、图形预算 `SVG_BUDGET` |
-| `hooks/winter.ts` | 冬季主题：飘雪、极光、冰面 |
+| `hooks/winter.ts` | 冬季主题：雪山、松树、雪地、飘雪 |
 | `hooks/costumes.ts` | 17 个职业的服装、道具和场景特效 |
 | `hooks/clawd.ts` | 把像素帧画成 SVG(动作、皮肤换色、点击挥手、连点晕倒) |
 | `hooks/sprites.ts` | Clawd 原画动作帧 |
