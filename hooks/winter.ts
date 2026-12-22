@@ -1,4 +1,4 @@
-// 冬季主题:背景透明,只有三层飘雪、脚下一层堆起来的雪,和几只带脸的雪花精灵。不画天空和远景(有底色就有边界,融不进窄条)。
+// 冬季主题:背景透明,只有三层飘雪、脚下一层堆起来的雪,和几个小雪人。不画天空和远景(有底色就有边界,融不进窄条)。
 // 三层雪的速度和摆幅取自 Claude Code 2.1.352 自带的「Winter 2026」季节(/buddy),雪量加大;动画用 SMIL。
 import type { Prefs } from '../types'
 
@@ -92,42 +92,39 @@ const pile = (x0: number, w: number, h: number, top: (x: number) => number): str
 export const ground = (w: number, h: number): string =>
   pile(0, w, h, x => 2 + 1.2 * Math.sin(x * 0.09) + Math.sin(x * 0.23))
 
-/** 雪花精灵:六角雪花,中间一张小圆脸。 */
-const SPRITE = [
-  '......a......',
-  '..a..aaa..a..',
-  '.aa...a...aa.',
-  '...a.bbb.a...',
-  '....bbbbb....',
-  '.a.bkbbbkb.a.',
-  'aaabkbbbkbaaa',
-  '.a.bpbkbpb.a.',
-  '....bbbbb....',
-  '...a.bbb.a...',
-  '.aa...a...aa.',
-  '..a..aaa..a..',
-  '......a......',
+/** 小雪人:照官方「堆雪人」那段原画里的雪人缩小重画(礼帽、胡萝卜鼻子、煤球扣子,左亮右暗),配色一样。 */
+const SNOWMAN = [
+  '....hhh....',
+  '....hhh....',
+  '..hhhhhhh..',
+  '...swwws...',
+  '...wkwkws..',
+  '.nnnwwwws..',
+  '...swwwss..',
+  '....ssss...',
+  '...wwwwss..',
+  '..swwkwwss.',
+  '..wwwwwwss.',
+  '.swwwkwwsss',
+  '.wwwwwwwsss',
+  '.wwwwwwssss',
+  '.ssssssssss',
 ]
-const SPRITE_COLOR: Record<string, string> = { a: '#7fb2dc', b: '#d6e9f8', k: '#33475c', p: '#f3b3bd' }
-const spritePaths = Object.keys(SPRITE_COLOR).map(c => {
+const SNOWMAN_COLOR: Record<string, string> = { w: '#edf5fc', s: '#c2d9f0', h: '#51514b', k: '#262624', n: '#f09071' }
+const snowmanPaths = Object.keys(SNOWMAN_COLOR).map(c => {
   let d = ''
-  SPRITE.forEach((row, y) => [...row].forEach((ch, x) => { if (ch === c) d += `M${x} ${y}h1v1h-1z` }))
-  return `<path fill="${SPRITE_COLOR[c]}" d="${d}"/>`
+  SNOWMAN.forEach((row, y) => {
+    for (const m of row.matchAll(new RegExp(`${c}+`, 'g'))) d += `M${m.index} ${y}h${m[0].length}v1h-${m[0].length}z`
+  })
+  return `<path fill="${SNOWMAN_COLOR[c]}" d="${d}"/>`
 }).join('')
-
-/** 飘在 (x, y) 的一只:慢慢上下浮、轻轻左右晃,隔几秒眨一下眼。 */
-const flakeling = (x: number, y: number, n: number): string => {
-  const smooth = 'calcMode="spline" keyTimes="0;.5;1" keySplines=".45 0 .55 1;.45 0 .55 1" repeatCount="indefinite"'
-  return (
-    `<g transform="translate(${x} ${y})"><g><animateTransform attributeName="transform" type="translate" values="0 0;0 4;0 0" dur="${r1(3.4 + n * 0.5)}s" ${smooth}/>` +
-    `<g><animateTransform attributeName="transform" type="translate" values="-1.5 0;1.5 0;-1.5 0" dur="${r1(4.6 + n * 0.7)}s" ${smooth}/>${spritePaths}` +
-    `<path fill="${SPRITE_COLOR.b}" opacity="0" d="M4 5h1v1h-1zm4 0h1v1h-1z"><animate attributeName="opacity" calcMode="discrete" values="0;1;0" keyTimes="0;.94;.98" dur="${r1(3.8 + n * 0.6)}s" repeatCount="indefinite"/></path></g></g></g>`
-  )
-}
+/** 站在 (x, 底边 y) 的一只;flip = 脸朝右。 */
+const snowman = (x: number, y: number, flip: boolean): string =>
+  `<g transform="translate(${flip ? x + 11 : x} ${y - SNOWMAN.length})${flip ? ' scale(-1 1)' : ''}">${snowmanPaths}</g>`
 
 /**
  * 平时那一条的冬景,整幅宽 total、高 h,这里只画 [x0, x0+w) 这一段;积雪按整幅的坐标算,相邻两段接得上。
- * seams 是小人之间的空当(整幅坐标):雪在那里堆得高一些,隔两个空当飘一只雪花精灵。
+ * seams 是小人之间的空当(整幅坐标):雪在那里堆得高一些,隔两个空当站一个小雪人。
  * back 垫在小人身后,front 盖在小人前面(只有脚边薄薄一层雪;雪花不往脸上落)。
  */
 export const backdrop = (x0: number, w: number, total: number, h: number, seams: number[]): { back: string; front: string } => {
@@ -137,9 +134,9 @@ export const backdrop = (x0: number, w: number, total: number, h: number, seams:
   const land = (x: number) => (1.7 + 0.5 * Math.sin(x * 0.11) + 0.4 * Math.sin(x * 0.27 + 2) + mound(x)) * near(x)
   let friends = ''
   seams.forEach((s, i) => {
-    // 每只整个画在空当右边那一段里,不会被段边切开。
-    if (i % 3 !== 1 || s < x0 || s >= x0 + w || s + 18 > total) return
-    friends += flakeling(Math.round(s - x0) + 2, 1 + (i % 2) * 3, i % 4)
+    // 隔两个空当放一只;最右边是常驻的堆雪人和滑冰,那里不放。整只画在空当右边那一段里,不会被段边切开。
+    if (i % 3 !== 1 || i >= seams.length - 3 || s < x0 || s >= x0 + w) return
+    friends += snowman(Math.round(s - x0) + 1, h - 1, i % 2 === 0)
   })
   return {
     back: snowfall(w, h, 100 + x0) + pile(x0, w, h, land) + friends,
