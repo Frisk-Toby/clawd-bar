@@ -42,14 +42,14 @@ const spanOf = (c: Costume) => (((c.w ?? TILE_W) + (c.left ?? 0)) * VIEW_H) / (c
 export const showW = (c: Costume) => Math.round(spanOf(c) * SCALE)
 
 /**
- * 整条窄条(角色 + 进度条 + 星芒 + 展开面板的圆点条和夜景)所有 Svg 加起来最多多少字符。
+ * 整条窄条(角色 + 圆环 + 星芒 + 展开面板的圆点条和夜景)所有 Svg 加起来最多多少字符。
  * 桌面版对一次绘制的总量有上限(实测 47 万能画、81 万整条不画，而且不报错、还会熔断),
  * 所以按字符数封顶：先扣掉固定部件，剩下的给角色，宁可少站几只。
  */
 export const SVG_BUDGET = 260_000
 
 /**
- * 从最右边(挨着进度条)往左数,按实际宽度能完整站下的角色;放不下的整个不画,不露半个身子。
+ * 从最右边(挨着圆环)往左数,按实际宽度能完整站下的角色;放不下的整个不画,不露半个身子。
  * 同时按 Svg 字符总量封顶(size 给出每只的字符数,budget 是留给角色的字符数)。
  */
 export const fitCrew = (all: Actor[], columns: number, right = RIGHT_PX, size?: (a: Actor) => number, budget = SVG_BUDGET): Actor[] => {
@@ -66,7 +66,7 @@ export const fitCrew = (all: Actor[], columns: number, right = RIGHT_PX, size?: 
 }
 
 /**
- * 一队角色,从左到右;最右边一个挨着进度条。顺序每天洗一次,
+ * 一队角色,从左到右;最右边一个挨着圆环。顺序每天洗一次,
  * 每 ENTER_MS 整队挪一格,新角色从左边进场。冬季的滑冰和雪人常驻,站在右边;领衔角色固定站在最右。
  */
 export const lineup = (v: View, p: Prefs, now: number, n: number, winter = false): Actor[] => {

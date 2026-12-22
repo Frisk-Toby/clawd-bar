@@ -44,12 +44,11 @@ test('还没有回复时:等待首次回复', async ($, on) => {
   await band.unmount()
 })
 
-test('缓存温热:一排各不相同的职业角色铺满左侧,最右是进度条', async ($, on) => {
+test('缓存温热:一排各不相同的职业角色铺满左侧,最右是写着剩余分钟的圆环', async ($, on) => {
   await boot($, on, 18 * 60)
   const band = await mount($)
-  expect(await texts(band)).toContain('42 分钟')
   const alts = (await svgs(band)).map((s: any) => s.props.alt)
-  expect(alts[alts.length - 1]).toBe('缓存剩余进度')
+  expect(alts[alts.length - 1]).toBe('缓存剩余进度 · 42 分钟')
   const actors = alts.slice(0, -1)
   expect(actors.length >= 6).toBe(true)
   expect(new Set(actors).size).toBe(actors.length)

@@ -304,7 +304,7 @@ export type Costume = {
   still?: number
   /** 只在冬季主题里上场。 */
   winter?: boolean
-  /** 常驻:固定站在进度条旁边,不轮换、不打瞌睡。 */
+  /** 常驻:固定站在圆环旁边,不轮换、不打瞌睡。 */
   resident?: boolean
   /** 整体上下浮动(飞行、太空)。 */
   bob?: boolean

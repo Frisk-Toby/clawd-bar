@@ -47,7 +47,7 @@
 | `hooks/costumes.ts` | 17 个职业的服装、道具和场景特效 |
 | `hooks/clawd.ts` | 把像素帧画成 SVG(动作、皮肤换色、点击挥手、连点晕倒) |
 | `hooks/sprites.ts` | Clawd 原画动作帧 |
-| `hooks/bar.ts` | 缓存进度条和右上角的 Claude 星芒 |
+| `hooks/bar.ts` | 缓存圆环和右上角的 Claude 星芒 |
 | `hooks/keep.ts` | 「续」:缓存快过期时自动发 `1` 保活 |
 | `hooks/night.ts` / `hooks/nightsky.ts` | 「夜班」逻辑和展开面板里的像素夜景 |
 | `hooks/cost.ts` | 用你自己的实际消耗估算每条消息花多少额度 |

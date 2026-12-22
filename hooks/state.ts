@@ -23,9 +23,9 @@ export const DEFAULT_PREFS: Prefs = { lead: 'auto', skin: 'auto', ttl: 60, count
 /** 窄条里每个角色的显示高度(像素)。角色本身大小不变,只是裁掉了头顶用不到的 CROP_T 行。 */
 export const SHOW_H = 30
 export const CROP_T = 5
-/** 估算:桌面版一列约多少像素,右侧进度条和文字占多宽。 */
+/** 估算:桌面版一列约多少像素,右侧圆环和文字占多宽。 */
 export const PX_PER_COL = 8.2
-export const RIGHT_PX = 260
+export const RIGHT_PX = 270
 
 // 用到 read/update 的文件要自己再写一遍 atom(...) 声明(引擎静态扫描要求),key 和 shape 跟这里保持一致。
 export const cache = atom({ plugin: 'clawd-bar', key: 'cache' } as const, null as CacheMark | null, { shape: 'cache-1' })

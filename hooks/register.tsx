@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 import type { CacheMark, Calib, Ctx, Prefs } from '../types'
-import { BAR_H, BAR_SVG_W, SPARK_PX, barSvg, sparkSvg, textBar } from './bar'
+import { RING_H, RING_W, SPARK_PX, TONE, ringSvg, sparkSvg, textBar } from './bar'
 import { CLIPS, FROST, SKINS, TILE_H, TILE_W, drawSvg, skinById } from './clawd'
 import { EMPTY_CALIB, addTurn, fmtPct, nextCost, settle } from './cost'
 import { COSTUMES, costumeById } from './costumes'
@@ -15,7 +15,7 @@ import type { Limit } from './state'
 import { isWinter } from './winter'
 export { viewOf, CTX_LIMIT, ctxPct, ctxTier } from './state'
 export { fitCrew, lineup, SVG_BUDGET } from './crew'
-export { barSvg } from './bar'
+export { ringSvg } from './bar'
 export { nightCap, DOTS_W, weekDots, clockText } from './night'
 export { KEEP_TEXT, KEEP_RULE, isKeep, keepLimit } from './keep'
 export type { CtxTier } from './state'
@@ -36,7 +36,7 @@ const antics = { lastUserAt: 0, lastDoneAt: 0, compacting: false, popUntil: 0, w
 const POP_MS = 1000
 const redrawAfter = ($: EngineInterface, ms: number) => $.clock.after(ms, () => $.ui.invalidate('ui.render'))
 
-// 输入框上方一条窄带:左边铺满一队职业 Clawd,右边是缓存倒计时进度条 + 剩余分钟。
+// 输入框上方一条窄带:左边铺满一队职业 Clawd,右边是缓存倒计时圆环(剩余分钟写在环里)。
 // 主线程每次请求都会续上 prompt 缓存;闲置超过 TTL(默认 60 分钟)缓存失效,
 // 下一条消息要把整段上下文重新写入缓存,额度消耗大。快到期和已过期都会提醒。
 
@@ -225,7 +225,7 @@ export const register: Register = on => {
       const c = costumeById(arg)
       if (!c) return { text: `没有这个角色。可选:${COSTUMES.map(x => x.name).join(' / ')} / 自动` }
       await savePrefs($, p => ({ ...p, lead: c.id }))
-      return { text: `「${c.name}」固定站在进度条旁边领衔。` }
+      return { text: `「${c.name}」固定站在圆环旁边领衔。` }
     }
     if (verb === '皮肤' || verb === 'skin') {
       if (isAuto) {
@@ -283,7 +283,7 @@ export const register: Register = on => {
     const kp = await read($, keep)
     const tail = (n: number) => (columns >= n)
     const tier = cx ? ctxTier(cx.tokens) : null
-    // 桌面上缓存和上下文用小字,叠在进度条下面,不左右铺开占地方。
+    // 桌面上用小字放在圆环右边;分钟数写在环里,文字不再重复(终端没有环,照旧写全)。
     const cap = Svg ? ('caption' as const) : undefined
     const ctxText = cx && tier
       ? [
@@ -294,8 +294,8 @@ export const register: Register = on => {
     const costOf = (cold: boolean) => (cx ? nextCost(cb, cx.tokens, cold, p.ttl) : null)
     let words
     if (v.mood === 'hello') words = [<Text size={cap} key="t" color={MUTED}>缓存 · 等待首次回复</Text>]
-    else if (v.mood === 'busy') words = [<Text size={cap} key="t" color={MUTED}>缓存 </Text>, <Text size={cap} key="n" color={CLAY} bold>续期中</Text>]
-    else if (v.mood === 'calm') words = [<Text size={cap} key="t" color={MUTED}>缓存 </Text>, <Text size={cap} key="n" color={CLAY} bold>{`${mins} 分钟`}</Text>]
+    else if (v.mood === 'busy') words = [Svg ? null : <Text key="t" color={MUTED}>缓存 </Text>, <Text size={cap} key="n" color={TONE.text} bold>续期中</Text>]
+    else if (v.mood === 'calm') words = [Svg ? null : <Text key="t" color={MUTED}>缓存 </Text>, <Text size={cap} key="n" color={TONE.text} bold>{Svg ? '分钟' : `${mins} 分钟`}</Text>]
     else if (v.mood === 'soon')
       words = [
         <Text size={cap} key="t" color={v.leftMs <= 60_000 ? RED : AMBER} bold>{v.leftMs <= 60_000 ? '缓存不足 1 分钟' : `缓存仅剩 ${mins} 分钟`}</Text>,
@@ -363,7 +363,7 @@ export const register: Register = on => {
     )
 
     if (!Svg) {
-      const col = v.mood === 'cold' ? ICE : v.mood === 'soon' ? AMBER : CLAY
+      const col = v.mood === 'cold' ? ICE : v.mood === 'soon' ? AMBER : TONE.text
       const line = (
         <Box key="band" flexDirection="row" paddingX={1}>
           <Box flexGrow={1} />
@@ -381,10 +381,10 @@ export const register: Register = on => {
       )
     }
 
-    const right = (v.mood === 'cold' || v.mood === 'soon' ? RIGHT_PX + 60 : RIGHT_PX) + 50 + (nt.mode === 'off' ? 0 : nt.waitUntil ? 80 : 40)
+    const right = (v.mood === 'cold' || v.mood === 'soon' ? RIGHT_PX + 108 : RIGHT_PX) + 50 + (nt.mode === 'off' ? 0 : nt.waitUntil ? 80 : 40)
     const sky = skyCells(columns)
     // 固定部件先算好,从总预算里扣掉,剩下的给角色。
-    const barS = barSvg(v)
+    const barS = ringSvg(v)
     const sparkS = sparkSvg()
     const skyS = isOpen ? pixelSky(sky, nt.waitUntil !== null, winter) : ''
     const dotsLen = isOpen && wk ? weekDots(wk.used, allow).length : 0
@@ -419,8 +419,8 @@ export const register: Register = on => {
             </Box>
           ))}
         </Box>
-        <Box key="meter" flexShrink={0} flexDirection="column" alignItems="center" marginLeft={1}>
-          <Svg key="bar" source={barS} alt="缓存剩余进度" width={BAR_SVG_W} height={BAR_H} isInteractive />
+        <Box key="meter" flexShrink={0} flexDirection="row" alignItems="center" marginLeft={1}>
+          <Svg key="bar" source={barS} alt={`缓存剩余进度${v.mood === 'calm' || v.mood === 'soon' ? ` · ${mins} 分钟` : ''}`} width={RING_W} height={RING_H} isInteractive />
           <Box key="meter-t" flexDirection="row">{words}</Box>
         </Box>
         {/* 星芒和月亮按钮放一起垂直居中,两者中线对齐。 */}
@@ -457,7 +457,7 @@ export const register: Register = on => {
 
     return (
       <Box flexDirection="column" paddingX={1}>
-        <Text bold>领衔角色 <Text color={MUTED}>(固定站在进度条旁边)</Text></Text>
+        <Text bold>领衔角色 <Text color={MUTED}>(固定站在圆环旁边)</Text></Text>
         <Box flexDirection="row" flexWrap="wrap">
           <Button key="lead-auto" label="轮换" variant={p.lead === 'auto' ? 'primary' : undefined} onPress={() => savePrefs($, q => ({ ...q, lead: 'auto' }))} />
           {COSTUMES.map(c => (

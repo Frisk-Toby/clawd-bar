@@ -5,7 +5,7 @@ import { SVG_BUDGET } from '../hooks/register'
 const NOW = Date.parse('2098-12-31T22:00:00Z')
 
 // 桌面版对一次绘制的 Svg 总量有上限，超了整条窄条不画(不报错，还会熔断)。
-// 整条(角色 + 进度条 + 星芒 + 展开面板的圆点条和夜景)都要压在 SVG_BUDGET 以内，宽屏、展开也一样。
+// 整条(角色 + 圆环 + 星芒 + 展开面板的圆点条和夜景)都要压在 SVG_BUDGET 以内，宽屏、展开也一样。
 test('整条窄条所有 Svg 加起来不超过 SVG_BUDGET(宽屏、展开面板也一样)', async ($: any, on: any) => {
   mock.store(on)
   mock.clock(on, { now: NOW })

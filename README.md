@@ -7,7 +7,7 @@
 它们陪你写代码，也替你盯着 prompt 缓存还剩多久。
 
 <img src="https://img.shields.io/badge/Claude_Code-plugin-d97757?style=flat-square" alt="Claude Code plugin">
-<img src="https://img.shields.io/badge/版本-1.2.2-c96c4f?style=flat-square" alt="version">
+<img src="https://img.shields.io/badge/版本-1.3.0-c96c4f?style=flat-square" alt="version">
 <img src="https://img.shields.io/badge/角色-17_个职业-e7b64f?style=flat-square" alt="17 costumes">
 <img src="https://img.shields.io/badge/测试-27_通过-7fc8a9?style=flat-square" alt="tests">
 <a href="https://github.com/Frisk-Toby/clawd-bar/releases/latest"><img src="https://img.shields.io/github/v/release/Frisk-Toby/clawd-bar?style=flat-square&color=b39ae6&label=发行版" alt="release"></a>
@@ -37,16 +37,16 @@
 
 ## ✦ 一眼看懂缓存还剩多久
 
-窄带右边的进度条倒数缓存寿命，角色们的状态也会跟着变:
+窄带右边的像素圆环倒数缓存寿命，角色们的状态也会跟着变:
 
 <img src="docs/states.svg" alt="温热、干活中、快过期、已过期四种状态" width="100%">
 
-| 状态 | 进度条 | 小人们 |
+| 状态 | 圆环 | 小人们 |
 | --- | --- | --- |
-| **温热** | 一点点缩短，旁边写着还剩几分钟 | 各干各的：侦探拿放大镜，厨师颠锅，魔法师挥魔杖 |
-| **干活中** | 满格流光 | Claude 正在回复，缓存一直是新鲜的 |
-| **快过期** | 只剩 5 分钟，弹提醒"有话趁现在说" | 全员慌了：捂脸、头晕、东张西望 |
-| **已过期** | 变成一排虚点 | 冻成冰蓝，飘着雪，一动不动 |
+| **温热** | 亮弧一点点缩短，尾巴散成粒子往外迸，环里写着还剩几分钟 | 各干各的：侦探拿放大镜，厨师颠锅，魔法师挥魔杖 |
+| **干活中** | 整圈点亮，粒子加速 | Claude 正在回复，缓存一直是新鲜的 |
+| **快过期** | 变成琥珀色，最后一分钟变红；只剩 5 分钟时弹提醒"有话趁现在说" | 全员慌了：捂脸、头晕、东张西望 |
+| **已过期** | 只剩一圈冰蓝小点 | 冻成冰蓝，飘着雪，一动不动 |
 
 右侧还会显示**上下文用了多少**:按 670K 一道上限算，到 90% 会提醒你该换会话或压缩了。
 
@@ -67,7 +67,7 @@
 
 ## ✦ 冬季主题
 
-12 月到次年 2 月自动下雪：天上飘雪，脚下堆起一层雪，小人之间站着几个小雪人，滑冰的和堆雪人的两只常驻在进度条旁边，拆礼物的也会来轮班。
+12 月到次年 2 月自动下雪：天上飘雪，脚下堆起一层雪，小人之间站着几个小雪人，滑冰的和堆雪人的两只常驻在圆环旁边，拆礼物的也会来轮班。
 
 想手动开关，点 ☾ 展开后按 ❄,或者用 `/clawd 主题 <冬季|关|自动>`。
 
@@ -79,7 +79,7 @@
 
 <img src="docs/cast.svg" alt="17 个职业" width="100%">
 
-想让某一只固定站在最右边、挨着进度条当领衔，就用 `/clawd 角色 魔法师`。
+想让某一只固定站在最右边、挨着圆环当领衔，就用 `/clawd 角色 魔法师`。
 
 <br>
 
@@ -197,7 +197,7 @@ hooks/
 ├─ clawd.ts       像素引擎：解码、找锚点、画成带动画的 SVG
 ├─ costumes.ts    17 套职业服装和特效
 ├─ crew.ts        排队、洗牌、按宽度和体积决定站几只、小动作规则
-├─ bar.ts         进度条和星芒
+├─ bar.ts         圆环和星芒
 ├─ keep.ts        续
 ├─ night.ts       夜班
 └─ state.ts       常量、状态和提醒

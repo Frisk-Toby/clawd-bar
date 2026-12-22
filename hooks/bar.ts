@@ -1,74 +1,138 @@
-// 缓存进度条(光条、高光、火星)、终端的纯文字进度条,和右上角呼吸发光的 Claude 星芒。
-import { AMBER, CLAY, ICE, MUTED, RED } from './state'
+// 缓存圆环(像素方块 + 迸射粒子)、终端的纯文字进度条,和右上角呼吸发光的 Claude 星芒。
+import { AMBER, ICE, MUTED, RED } from './state'
 import type { View } from './state'
 
-// ---------- 进度条 ----------
-export const BAR_W = 120
-export const BAR_H = 12
-/** 左右留白:光头在两端时光晕和光环也是完整的圆,不被画框切掉。 */
-export const BAR_PAD = 7
-export const BAR_SVG_W = BAR_W + BAR_PAD * 2
+// ---------- 缓存圆环 ----------
+/** 画框比圆环宽,两侧留给迸出去的粒子;高度 = 窄条高度。 */
+export const RING_W = 48
+export const RING_H = 30
 
-/** 光头上冒的几颗像素火星:从光头往上飘、渐隐,错开出发。 */
-export const embers = (col: string) =>
-  [[-1, 0], [1.5, 0.8], [0, 1.6]]
-    .map(([dx, d]) =>
-      `<rect x="${dx - 0.5}" y="6" width="1" height="1" fill="${col}" opacity="0">` +
-      `<animate attributeName="opacity" values="0;1;0" dur="2.4s" begin="${d}s" repeatCount="indefinite"/>` +
-      `<animate attributeName="y" values="6;1" dur="2.4s" begin="${d}s" repeatCount="indefinite"/></rect>`)
-    .join('')
+/** 一套配色:lo/base/hi 是像素块的三档深浅,spark 是闪动和扫过的亮块,text 给旁边的分钟数。全程不用白色。 */
+export type Tone = { lo: string; base: string; hi: string; spark: string; text: string }
+export const TONE: Tone = { lo: '#1734d6', base: '#2350ff', hi: '#4a80ff', spark: '#6cc6ff', text: '#4a78ff' }
+const SOON_TONE: Tone = { lo: '#c8741f', base: AMBER, hi: '#f3b659', spark: '#ffd98a', text: AMBER }
+const LAST_TONE: Tone = { lo: '#b53630', base: RED, hi: '#f07a70', spark: '#ffb0a3', text: RED }
+
+/** 固定的伪随机(0~1):同一格每次重绘都一样,图案不会乱跳。 */
+const noise = (c: number, r: number, k = 0): number => {
+  const n = Math.sin(c * 127.1 + r * 311.7 + k * 74.7) * 43758.5453
+  return n - Math.floor(n)
+}
+/** 按颜色收集方块,最后每种颜色只出一条 path,省字符。 */
+const ink = () => {
+  const m = new Map<string, string>()
+  return {
+    add: (key: string, x: number, y: number, w: number, h = w) => m.set(key, `${m.get(key) ?? ''}M${x} ${y}h${w}v${h}h-${w}z`),
+    out: (attr = (key: string) => `fill="${key}"`, inner = (_: string) => '') => [...m].map(([k, d]) => `<path ${attr(k)} d="${d}">${inner(k)}</path>`).join(''),
+  }
+}
+/** 一跳一跳的闪动(不渐变,像素味)。 */
+const blink = (i: number, dur = 1.8) =>
+  `<animate attributeName="opacity" calcMode="discrete" values="${['1;0;1;1', '0;1;1;0', '1;1;0;1'][i % 3]}" dur="${dur}s" repeatCount="indefinite"/>`
+
+/** 3×5 像素数字,每行 3 位。 */
+const GLYPH = ['75557', '26227', '71747', '71717', '55711', '74717', '74757', '71122', '75757', '75717']
+
+/** 环的内外半径、迸射粒子数。环几乎顶满窄条高度,中间留给两位像素数字。 */
+const R0 = 10.6
+const R1 = 13.6
+const BURST = 20
+const S = 2
+const CX = RING_W / 2
+const CY = RING_H / 2
+/** 从 12 点钟方向顺时针转了几圈(0~1)。 */
+const turnOf = (x: number, y: number) => (Math.atan2(x, -y) / (Math.PI * 2) + 1) % 1
 
 /**
- * 缓存进度条:3 像素渐变光条(左暗右亮),每 3.2 秒一道高光从左扫到光头,
- * 扫到时光头闪一下;光头有呼吸光晕,往上冒像素火星。忙碌时整条满格,两道彗星来回扫。
+ * 缓存圆环:像素方块拼成一圈,亮着的弧 = 还剩多少(从 12 点顺时针),弧尾越来越散;
+ * 粒子从亮弧上一阵阵往外迸(先快后慢、一格一格跳、越远越淡),弧尾最密;一道亮光沿弧转圈。
  */
-export const barSvg = (v: View): string => {
-  const W = BAR_W
-  const cy = 7.5
-  let g = `<rect x="0" y="${cy - 1}" width="${W}" height="2" rx="1" fill="${MUTED}" opacity=".22"/>`
-  const sheen =
-    `<linearGradient id="sh" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/>` +
-    `<stop offset=".7" stop-color="#fff" stop-opacity=".95"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>`
-  if (v.mood === 'busy') {
-    g +=
-      `<defs>${sheen}<linearGradient id="f" x1="0" x2="1"><stop offset="0" stop-color="${CLAY}" stop-opacity=".55"/><stop offset="1" stop-color="${CLAY}"/></linearGradient></defs>` +
-      `<rect x="0" y="${cy - 1.5}" width="${W}" height="3" rx="1.5" fill="url(#f)"/>` +
-      `<rect y="${cy - 2}" width="30" height="4" rx="2" fill="url(#sh)"><animate attributeName="x" values="0;${W - 30}" dur="1.3s" repeatCount="indefinite"/><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;.15;.75;1" dur="1.3s" repeatCount="indefinite"/></rect>` +
-      `<rect y="${cy - 1}" width="16" height="2" rx="1" fill="url(#sh)" opacity="0"><animate attributeName="x" values="0;${W - 16}" dur="1.3s" begin=".65s" repeatCount="indefinite"/><animate attributeName="opacity" values="0;.5;.5;0" keyTimes="0;.15;.75;1" dur="1.3s" begin=".65s" repeatCount="indefinite"/></rect>` +
-      `<g transform="translate(${W - 2} 0)">${embers('#ffd2bd')}</g>`
-  } else if (v.mood === 'calm' || v.mood === 'soon') {
-    const frac = Math.max(0, Math.min(1, v.leftMs / v.ttlMs))
-    const cur = +(frac * W).toFixed(2)
-    const sec = Math.max(1, v.leftMs / 1000).toFixed(0)
-    const col = v.mood === 'calm' ? CLAY : v.leftMs <= 60_000 ? RED : AMBER
-    const pulse = v.mood === 'soon' ? `<animate attributeName="opacity" values="1;.4;1" dur="1.1s" repeatCount="indefinite"/>` : ''
-    // 宽度在两次重绘之间也会实时缩短:动画直接跑到 0,时长 = 剩余秒数。
-    const shrink = `<animate attributeName="width" from="${cur}" to="0" dur="${sec}s" fill="freeze"/>`
-    const follow = `<animateTransform attributeName="transform" type="translate" from="${cur} 0" to="0 0" dur="${sec}s" fill="freeze"/>`
-    g +=
-      `<defs>${sheen}<linearGradient id="f" x1="0" x2="1"><stop offset="0" stop-color="${col}" stop-opacity=".45"/><stop offset="1" stop-color="${col}"/></linearGradient>` +
-      `</defs>` +
-      `<rect x="0" y="${cy - 1.5}" width="${cur}" height="3" rx="1.5" fill="url(#f)">${shrink}${pulse}</rect>` +
-      // 高光:0.8 处正好扫到光头(右缘藏进光头的光晕里),然后淡出。不用裁剪路径(桌面版疑似不收)。
-      `<rect y="${cy - 2}" width="28" height="4" rx="2" fill="url(#sh)">` +
-      `<animate attributeName="x" values="0;${Math.max(0, cur - 24).toFixed(2)};${Math.max(0, cur - 24).toFixed(2)}" keyTimes="0;.8;1" dur="3.2s" repeatCount="indefinite"/>` +
-      `<animate attributeName="opacity" values="0;1;1;0;0" keyTimes="0;.12;.68;.8;1" dur="3.2s" repeatCount="indefinite"/></rect>` +
-      `<g>${follow}` +
-      `<circle cx="0" cy="${cy}" r="4.5" fill="${col}" opacity=".32"><animate attributeName="r" values="3.6;5.8;3.6" dur="2.4s" repeatCount="indefinite"/></circle>` +
-      `<circle cx="0" cy="${cy}" r="2.2" fill="${col}">${pulse}</circle>` +
-      // 高光扫到时光头闪一下:白芯 + 一圈外扩的光环。
-      `<circle cx="0" cy="${cy}" r="1.4" fill="#fff" opacity="0"><animate attributeName="opacity" values="0;0;1;0" keyTimes="0;.78;.84;1" dur="3.2s" repeatCount="indefinite"/></circle>` +
-      `<circle cx="0" cy="${cy}" r="2" fill="none" stroke="#fff" stroke-width=".6" opacity="0">` +
-      `<animate attributeName="opacity" values="0;0;.8;0" keyTimes="0;.8;.84;1" dur="3.2s" repeatCount="indefinite"/>` +
-      `<animate attributeName="r" values="2;2;6" keyTimes="0;.8;1" dur="3.2s" repeatCount="indefinite"/></circle>` +
-      embers(col === CLAY ? '#ffd2bd' : col) +
-      `</g>`
-  } else if (v.mood === 'cold') {
-    let dots = ''
-    for (let x = 2; x <= W - 2; x += 6) dots += `<circle cx="${x}" cy="${cy}" r="1" fill="${ICE}"/>`
-    g = `<g opacity=".8">${dots}<animate attributeName="opacity" values=".85;.35;.85" dur="3.2s" repeatCount="indefinite"/></g>`
+const ring = (frac: number, busy: boolean, hot: boolean, mins: number, t: Tone): string => {
+  const lit = ink(), dim = ink(), loose = ink()
+  const glow: string[] = Array.from({ length: 12 }, () => '')
+  const f = busy ? 1 : Math.max(0.04, frac)
+  const n = Math.ceil(R1 / S)
+  for (let i = -n; i < n; i++)
+    for (let j = -n; j < n; j++) {
+      const cx = i * S + S / 2, cy = j * S + S / 2
+      const d = Math.hypot(cx, cy)
+      if (d < R0 || d > R1) continue
+      const x = CX + i * S, y = CY + j * S
+      const a = turnOf(cx, cy), k = noise(i, j)
+      if (a >= f) {
+        dim.add(t.base, x, y, S)
+        continue
+      }
+      const tail = busy ? 0 : Math.max(0, 1 - (f - a) / Math.min(0.28, f * 0.6))
+      if (tail > 0 && noise(i, j, 3) < tail * 0.62) { dim.add(t.base, x, y, S); continue }
+      const col = (i + j) % 2 ? t.lo : k < 0.3 ? t.spark : t.hi
+      if (noise(i, j, 5) < 0.1 + tail * 0.4) loose.add(`${Math.floor(noise(i, j, 7) * 3)}`, x, y, S)
+      else lit.add(col, x, y, S)
+      glow[Math.floor(a * 12)] += `M${x} ${y}h2v2h-2z`
+    }
+
+  const lap = busy ? 1.2 : 3.6
+  const arcs = glow.map((d, i) => (d
+    ? `<path fill="${t.spark}" opacity="0" d="${d}"><animate attributeName="opacity" calcMode="discrete" values=".95;.5;0;0;0;0;0;0;0;0;0;0" dur="${lap}s" begin="${((i / 12) * lap - lap).toFixed(2)}s" repeatCount="indefinite"/></path>`
+    : '')).join('')
+
+  // 迸射:每颗从环外缘沿半径往外冲,上下空间小就少飞一点,左右飞得远。
+  const dur = busy ? 1 : hot ? 1.2 : 2
+  let sparks = ''
+  for (let i = 0; i < BURST; i++) {
+    const atTail = !busy && i % 5 < 3
+    const a = (atTail ? f - noise(i, 1) * Math.min(0.12, f) : ((i + noise(i, 2)) / BURST) * f) * Math.PI * 2
+    const dx = Math.sin(a), dy = -Math.cos(a)
+    const size = i % 2 === 0 ? 2 : 1
+    const r = R1 - 1
+    const x0 = Math.round(CX + dx * r), y0 = Math.round(CY + dy * r)
+    // 正上正下没地方飞,往两侧偏;飞出画框的自然被裁掉
+    const vx = dx * 13 + (Math.abs(dx) < 0.5 ? (noise(i, 4) < 0.5 ? -10 : 10) : 0), vy = dy * 7
+    const hop = [0, 0.45, 0.7, 0.85, 0.95, 1].map(e => {
+      const x = Math.round(x0 + vx * e)
+      const y = Math.round(y0 + vy * e)
+      return `${x - x0} ${y - y0}`
+    }).join(';')
+    const time = `calcMode="discrete" dur="${dur}s" begin="-${(((i % 4) / 4 + noise(i, 6) * 0.12) * dur).toFixed(2)}s" repeatCount="indefinite"`
+    sparks += `<path fill="${i % 2 ? t.spark : t.hi}" opacity="0" d="M${x0} ${y0}h${size}v${size}h-${size}z">` +
+      `<animateTransform attributeName="transform" type="translate" values="${hop}" ${time}/>` +
+      `<animate attributeName="opacity" values="1;1;.9;.6;.35;0" ${time}/></path>`
   }
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${-BAR_PAD} 1.5 ${BAR_SVG_W} ${BAR_H}" width="${BAR_SVG_W}" height="${BAR_H}">${g}</svg>`
+
+  // 中间:剩余分钟;忙碌时没有倒计时,换成一颗一明一暗的像素核。
+  let core = ''
+  if (!busy) {
+    const s = String(Math.min(99, mins))
+    const left = CX - (s.length * 4 - 1)
+    let d = ''
+    ;[...s].forEach((ch, q) => [...GLYPH[+ch]!].forEach((row, y) => {
+      for (let b = 0; b < 3; b++) if ((+row >> (2 - b)) & 1) d += `M${left + q * 8 + b * 2} ${CY - 5 + y * 2}h2v2h-2z`
+    }))
+    core = `<path fill="${t.text}" d="${d}"/>`
+  } else {
+    const c = (r: number) => `M${CX - r} ${CY - r}h${r * 2}v${r * 2}h-${r * 2}z`
+    core = `<path fill="${t.base}" d="${c(2)}"/><path fill="${t.spark}" d="M${CX - 4} ${CY - 1}h2v2h-2zM${CX + 2} ${CY - 1}h2v2h-2zM${CX - 1} ${CY - 4}h2v2h-2zM${CX - 1} ${CY + 2}h2v2h-2z">` +
+      `<animate attributeName="opacity" calcMode="discrete" values="1;.4;0;0" dur="${dur}s" repeatCount="indefinite"/></path>`
+  }
+  return dim.out(k => `fill="${k}" opacity=".24"`) + lit.out() + loose.out(() => `fill="${t.hi}"`, k => blink(+k, busy ? 0.8 : 1.8)) + arcs + core + sparks
+}
+
+/** 缓存圆环。忙碌时整圈亮、粒子加速;快过期变琥珀、最后一分钟变红;过期只剩一圈冰蓝残点,不动。 */
+export const ringSvg = (v: View): string => {
+  let g = ''
+  if (v.mood === 'cold' || v.mood === 'hello') {
+    const r = 9
+    const d = Array.from({ length: 12 }, (_, i) => {
+      const a = (i / 12) * Math.PI * 2
+      return `M${Math.round(CX + Math.sin(a) * r) - 1} ${Math.round(CY - Math.cos(a) * r) - 1}h2v2h-2z`
+    }).join('')
+    g = `<path fill="${v.mood === 'cold' ? ICE : MUTED}" opacity="${v.mood === 'cold' ? 0.8 : 0.4}" d="${d}"/>`
+  } else {
+    const hot = v.mood === 'soon'
+    const t = !hot ? TONE : v.leftMs <= 60_000 ? LAST_TONE : SOON_TONE
+    g = ring(Math.min(1, v.leftMs / v.ttlMs), v.mood === 'busy', hot, Math.max(1, Math.ceil(v.leftMs / 60_000)), t)
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${RING_W} ${RING_H}" width="${RING_W}" height="${RING_H}" shape-rendering="crispEdges">${g}</svg>`
 }
 
 export const textBar = (v: View, cells = 10): string => {
