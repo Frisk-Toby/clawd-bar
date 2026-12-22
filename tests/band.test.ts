@@ -64,7 +64,7 @@ test('窄条只放完整角色:宽度按角色实际宽度累加,不超出可用
     const used = actors.reduce((s: number, a: any) => s + a.props.width, 0)
     expect(actors.length >= 1).toBe(true)
     if (actors.length > 1) expect(used <= cols * 8.2 - 270).toBe(true)
-    expect(actors.every((a: any) => a.props.height === 36)).toBe(true)
+    expect(actors.every((a: any) => a.props.height === 30)).toBe(true)
     await band.unmount()
   }
 })

@@ -20,8 +20,9 @@ export const MUTED = '#8a857a'
 export const MOON = '#e8d9b0'
 
 export const DEFAULT_PREFS: Prefs = { lead: 'auto', skin: 'auto', ttl: 60, count: 0, season: 'auto' }
-/** 窄条里每个角色的显示高度(像素)。 */
-export const SHOW_H = 36
+/** 窄条里每个角色的显示高度(像素)。角色本身大小不变,只是裁掉了头顶用不到的 CROP_T 行。 */
+export const SHOW_H = 30
+export const CROP_T = 5
 /** 估算:桌面版一列约多少像素,右侧进度条和文字占多宽。 */
 export const PX_PER_COL = 8.2
 export const RIGHT_PX = 260

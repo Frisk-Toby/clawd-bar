@@ -5,12 +5,12 @@ import { BAR_H, BAR_SVG_W, SPARK_PX, barSvg, sparkSvg, textBar } from './bar'
 import { CLIPS, FROST, SKINS, TILE_H, TILE_W, drawSvg, skinById } from './clawd'
 import { EMPTY_CALIB, addTurn, fmtPct, nextCost, settle } from './cost'
 import { COSTUMES, costumeById } from './costumes'
-import { STRETCH_MS, SVG_BUDGET, WAKE_MS, actorSvg, applyAntics, fitCrew, lineup, showW, sleepersAt } from './crew'
+import { STRETCH_MS, SVG_BUDGET, WAKE_MS, actorSvg, actorW, applyAntics, fitCrew, lineup, sleepersAt, withScene } from './crew'
 import type { Antics } from './crew'
 import { KEEP_RULE, isKeep, keepLimit, keepTick, keepToggle } from './keep'
 import { DOTS_W, NIGHT_MODES, clockText, nightCap, nightHit, nightSet, nightSpend, nightTick, skyCells, weekDots, weekOf } from './night'
 import { SKY_CELL_W, SKY_PX_H, pixelSky } from './nightsky'
-import { AMBER, CLAY, DEFAULT_PREFS, KEEP_OFF, NIGHT_OFF, CTX_LIMIT, CTX_SOON, ICE, MOON, MUTED, PANE, RED, RIGHT_PX, SHOW_H, TICK_MS, checkAlerts, ctxPct, ctxTier, fmtAgo, savePrefs, stamp, takeContext, turns, viewOf, week } from './state'
+import { AMBER, CLAY, DEFAULT_PREFS, KEEP_OFF, NIGHT_OFF, CTX_LIMIT, CTX_SOON, ICE, MOON, MUTED, PANE, RED, RIGHT_PX, SHOW_H, PX_PER_COL, TICK_MS, checkAlerts, ctxPct, ctxTier, fmtAgo, savePrefs, stamp, takeContext, turns, viewOf, week } from './state'
 import type { Limit } from './state'
 import { isWinter } from './winter'
 export { viewOf, CTX_LIMIT, ctxPct, ctxTier } from './state'
@@ -396,20 +396,22 @@ export const register: Register = on => {
       stretch: now < antics.stretchUntil ? antics.stretchers : 0,
       sleepers: v.mood === 'calm' && !e.props.isWorking ? sleepersAt(now - Math.max(antics.lastUserAt, antics.lastDoneAt)) : 0,
     }
-    // 冬季:每只身边各飘各的雪;冻住的本来就在飘雪,不再叠。
-    const cast = lineup(v, p, now, p.count > 0 ? p.count : COSTUMES.length).map(a => (winter && !a.frozen ? { ...a, winter: COSTUMES.indexOf(a.costume) } : a))
     // 先挑出能上场的,再叠小动作(打瞌睡从上场的最左边一只开始);动作换了图,按预算再复核一遍,超了从左边少站一只。
-    const crew = applyAntics(fitCrew(cast, columns, right, a => actorSvg(a).length, SVG_BUDGET - fixed), x)
-    while (crew.length > 1 && crew.reduce((n, a) => n + actorSvg(a).length, 0) > SVG_BUDGET - fixed) crew.shift()
+    // 冬季:背景跟着小人一段段铺满左侧;少站一只就重新平分一次。
+    const stagePx = columns * PX_PER_COL - right + 40
+    const cast = fitCrew(lineup(v, p, now, p.count > 0 ? p.count : COSTUMES.length, winter), columns, right, a => actorSvg(a).length, SVG_BUDGET - fixed)
+    const scenic = (list: typeof cast) => (winter && list.length > 0 ? withScene(list, stagePx) : list)
+    let crew = applyAntics(scenic(cast), x)
+    while (crew.length > 1 && crew.reduce((n, a) => n + actorSvg(a).length, 0) > SVG_BUDGET - fixed) crew = scenic(crew.slice(1))
     const row = (
       <Box key="band" flexDirection="row" alignItems="flex-end" paddingX={1}>
-        <Box key="stage" flexGrow={1} flexShrink={1} flexDirection="row" justifyContent="space-evenly" alignItems="flex-end" overflow="hidden">
+        <Box key="stage" flexGrow={1} flexShrink={1} flexDirection="row" justifyContent={winter ? 'flex-end' : 'space-evenly'} alignItems="flex-end" overflow="hidden">
           {crew.map((a, i) => (
             <Box key={`a-${i}-${a.costume.id}`} flexShrink={0}>
               <Svg
                 source={actorSvg(a)}
                 alt={`Clawd · ${a.costume.name}${a.sleep ? ' · 瞌睡' : ''}`}
-                width={showW(a.costume)}
+                width={actorW(a)}
                 height={SHOW_H}
                 isInteractive
               />
@@ -485,7 +487,7 @@ export const register: Register = on => {
                 const w = c.w ?? TILE_W
                 return (
                   <Box key={`g-${c.id}`} flexDirection="column" alignItems="center" marginRight={2} marginBottom={1}>
-                    <Svg source={drawSvg(c.clip, fixed ?? skinById(c.skin ?? 'clay') ?? SKINS[0], { costume: c, box: { w, h: TILE_H } })} alt={`Clawd · ${c.name}`} width={w * BIG} height={TILE_H * BIG} isInteractive />
+                    <Svg source={drawSvg(c.clip, fixed ?? skinById(c.skin ?? 'clay') ?? SKINS[0], { costume: c, box: { w, h: Math.max(TILE_H, c.rows ?? 0) } })} alt={`Clawd · ${c.name}`} width={w * BIG} height={Math.max(TILE_H, c.rows ?? 0) * BIG} isInteractive />
                     <Text>{c.name}</Text>
                   </Box>
                 )

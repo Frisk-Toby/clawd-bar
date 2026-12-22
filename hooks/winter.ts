@@ -60,22 +60,26 @@ export const snowfall = (w: number, h: number, seed: number, horizon = h - 4): s
   return out
 }
 
-/** 极光:上半边一道光帘,下缘最亮,褶皱和高低按原版公式起伏;取几个时刻做关键帧,来回播。 */
+/** 极光光帘在第 x 列、第 tick 拍的位置和高度(原版公式:褶皱、光柱、下缘各自起伏)。 */
+const curtain = (x: number, tick: number, horizon: number, seed: number) => {
+  const fold = 0.5 + 0.3 * Math.sin(x * 0.31 + tick * 0.11) + 0.2 * Math.sin(x * 0.17 - tick * 0.07 + seed)
+  const ray = 0.5 + 0.5 * Math.sin(noise(seed, x) * 6.3 + tick * 0.18)
+  const hem = horizon * (0.42 + 0.12 * Math.sin(x * 0.07 + tick * 0.05) + 0.05 * Math.sin(x * 0.19 - tick * 0.09))
+  const tall = fold < 0.2 ? 0 : horizon * (0.1 + 0.26 * fold + 0.1 * ray)
+  return { y: Math.round((hem - tall) * CELL_H), h: Math.round(tall * CELL_H) }
+}
+const curtainFill = (top: number) =>
+  `<linearGradient id="au" x1="0" y1="0" x2="0" y2="1">` +
+  AURORA.map((c, i) => `<stop offset="${r1(1 - i / (AURORA.length - 1))}" stop-color="${c}" stop-opacity="${+(top * (1 - i * 0.17)).toFixed(2)}"/>`).reverse().join('') +
+  `</linearGradient>`
+
+/** 展开面板夜景里的极光:取几个时刻做关键帧,来回播。 */
 export const aurora = (w: number, h: number, seed: number): string => {
   const step = 5
   const cols = Math.ceil(w / CELL_W)
-  const horizon = (h / CELL_H) * 1.1
-  const at = (x: number, tick: number) => {
-    const fold = 0.5 + 0.3 * Math.sin(x * 0.31 + tick * 0.11) + 0.2 * Math.sin(x * 0.17 - tick * 0.07 + seed)
-    const ray = 0.5 + 0.5 * Math.sin(noise(seed, x) * 6.3 + tick * 0.18)
-    const hem = horizon * (0.42 + 0.12 * Math.sin(x * 0.07 + tick * 0.05) + 0.05 * Math.sin(x * 0.19 - tick * 0.09))
-    const tall = fold < 0.2 ? 0 : horizon * (0.1 + 0.26 * fold + 0.1 * ray)
-    return { y: Math.round((hem - tall) * CELL_H), h: Math.round(tall * CELL_H) }
-  }
-  const stops = AURORA.map((c, i) => `<stop offset="${r1(1 - i / (AURORA.length - 1))}" stop-color="${c}" stop-opacity="${r1(0.7 - i * 0.12)}"/>`).reverse().join('')
-  let out = `<defs><linearGradient id="au" x1="0" y1="0" x2="0" y2="1">${stops}</linearGradient></defs><g fill="url(#au)">`
+  let out = `<defs>${curtainFill(0.7)}</defs><g fill="url(#au)">`
   for (let x = 0; x < cols; x += step) {
-    const f = [0, 14, 28].map(t => at(x, t))
+    const f = [0, 14, 28].map(t => curtain(x, t, (h / CELL_H) * 1.1, seed))
     const loop = (v: number[]) => [...v, v[1], v[0]].join(';')
     out +=
       `<rect x="${x * CELL_W}" width="${step * CELL_W - 1}" y="${f[0].y}" height="${f[0].h}">` +
@@ -88,6 +92,33 @@ export const aurora = (w: number, h: number, seed: number): string => {
 /** 雪地:原版收藏页最底下那一行横线。 */
 export const ground = (w: number, h: number): string =>
   `<rect y="${h - 1}" width="${w}" height="1" fill="${SNOW[1]}" opacity=".7"/>`
+
+/**
+ * 平时那一条的冬季背景,整幅宽 total、高 h,这里只画 [x0, x0+w) 这一段;相邻两段的极光和雪地接得上。
+ * 整幅两头淡出,和进度条那边不会有硬边。
+ */
+export const backdrop = (x0: number, w: number, total: number, h: number): string => {
+  const colW = 8
+  const fade = (x: number) => Math.max(0, Math.min(1, x / 36, (total - x) / 36))
+  let cols = ''
+  let land = ''
+  for (let c = Math.floor(x0 / colW); c * colW < x0 + w; c++) {
+    const gx = c * colW
+    const o = fade(gx + colW / 2)
+    if (o <= 0) continue
+    const x = gx - x0
+    // 极光只占上面一截,小人的脸和道具前面不糊颜色。
+    const f = [0, 14, 28].map(t => curtain(c * 4, t, h / CELL_H, 7))
+    const loop = (v: number[]) => [...v, v[1], v[0]].join(';')
+    const dim = o < 1 ? ` opacity="${r1(o)}"` : ''
+    cols +=
+      `<rect x="${x}" width="${colW - 1}" y="${f[0].y}" height="${f[0].h}"${dim}>` +
+      // 只动高度(上缘不动、下缘起伏):平时这条很矮,看不出差别,省一半字符。
+      `<animate attributeName="height" values="${loop(f.map(q => Math.max(0, q.y + q.h - f[0].y)))}" dur="4.5s" repeatCount="indefinite"/></rect>`
+    land += `<rect x="${x}" y="${h - 1}" width="${colW}" height="1"${dim}/>`
+  }
+  return `<defs>${curtainFill(0.55)}</defs><g fill="url(#au)">${cols}</g><g fill="${SNOW[1]}">${land}</g>` + snowfall(w, h, 100 + x0, h - 2)
+}
 
 /** 自动 = 12、1、2 月开。 */
 export const isWinter = (p: Pick<Prefs, 'season'>, now: number): boolean =>

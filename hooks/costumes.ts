@@ -54,7 +54,7 @@ export const COSTUMES: Costume[] = [
     },
     fx: a => ({
       over: `<g opacity="0"><animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;.55;.62;.9;1" dur="4s" repeatCount="indefinite"/>` +
-        pix(['.qq.', 'q..q', '...q', '..q.', '....', '..q.'], { q: '#ffd65a' }, Math.round(a.cx) - 2, a.t - 10) + '</g>',
+        pix(['.qq.', 'q..q', '...q', '..q.', '....', '..q.'], { q: '#ffd65a' }, Math.round(a.cx) + 10, a.t - 7) + '</g>',
     }),
   },
   {
@@ -271,6 +271,11 @@ export const COSTUMES: Costume[] = [
       over: twinkle(a.xR + 6, a.t, '#ff9be9', 0, 0.9) + twinkle(a.xL - 4, a.t + 3, '#7fe0ff', 0.45, 0.9),
     }),
   },
+  // 下面四个是新版桌面客户端起始页上的整段原画,自带衣服和道具,不用再 dress。
+  { id: 'cloud', name: '腾云', clip: 'CloudRide', w: 36, left: 7, rows: 27, still: 20 },
+  { id: 'gift', name: '礼物', clip: 'Gift', w: 37, rows: 33, still: 30, winter: true },
+  { id: 'snowman', name: '雪人', clip: 'Snowman', w: 42, rows: 28, still: 52, winter: true, resident: true },
+  { id: 'skater', name: '滑冰', clip: 'Skating', w: 37, left: 5, rows: 32, winter: true, resident: true },
 ]
 
 export const costumeById = (q: string): Costume | undefined =>

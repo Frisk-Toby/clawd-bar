@@ -2,7 +2,6 @@
 // 让职业服装和道具贴着身体一起动,再画成自带 SMIL 动画的 SVG。不跑脚本、不调模型。
 
 import { SPRITES } from './sprites'
-import { snowfall } from './winter'
 
 export type RawSprite = { w: number; h: number; palette: string[]; base: string; deltas: string[]; a0: number[] }
 type Sprite = { w: number; h: number; palette: string[]; frames: Uint8Array[]; ax: number; ay: number }
@@ -33,7 +32,7 @@ export type Mood = 'calm' | 'busy' | 'soon' | 'cold' | 'hello'
 /** loopFrom:站在窄条里时从第几帧开始循环(前面是只该演一次的入场)。 */
 export type Clip = { id: string; name: string; tall?: boolean; slow?: number; loopFrom?: number }
 
-/** 27 段官方动作(后 9 段取自 2026-12 新版桌面客户端)。tall 的会冒出头顶(灯泡、跳起),只在图鉴里放大看。 */
+/** 31 段官方动作(后 13 段取自 2026-12 新版桌面客户端)。tall 的会冒出头顶(灯泡、跳起),只在图鉴里放大看。 */
 export const CLIPS: Clip[] = [
   { id: 'Walking', name: '散步' },
   { id: 'Swaying', name: '摇摆' },
@@ -62,6 +61,10 @@ export const CLIPS: Clip[] = [
   { id: 'Running', name: '奔跑' },
   { id: 'Jumping', name: '起跳', tall: true },
   { id: 'Disappointed', name: '失落' },
+  { id: 'Skating', name: '滑冰', tall: true },
+  { id: 'Snowman', name: '堆雪人', tall: true },
+  { id: 'Gift', name: '收礼物', tall: true },
+  { id: 'CloudRide', name: '腾云' },
 ]
 export const clipById = (q: string): Clip | undefined =>
   CLIPS.find(c => c.id.toLowerCase() === q.toLowerCase() || c.name === q)
@@ -193,22 +196,59 @@ export const rectsD = (rs: [number, number, number, number][]): string => {
   return d
 }
 
-/** 逐行的横段(x, y, 宽)合并成矩形:同一列起点、同宽、上下紧挨的段并成一块。 */
-const mergeRuns = (runs: [number, number, number][]): [number, number, number, number][] => {
-  const open = new Map<string, [number, number, number, number]>()
-  const out: [number, number, number, number][] = []
-  runs.sort((p, q) => p[1] - q[1] || p[0] - q[0])
-  for (const [x, y, w] of runs) {
-    const k = `${x},${w}`
-    const r = open.get(k)
-    if (r && r[1] + r[3] === y) r[3]++
-    else {
-      const nr: [number, number, number, number] = [x, y, w, 1]
-      open.set(k, nr)
-      out.push(nr)
-    }
+/**
+ * 一种颜色的像素 -> 一条描边界的 path(配 fill-rule="evenodd"):只写拐点,比一块块矩形省一半左右字符。
+ * runs 是逐行的横段(x, y, 宽)。奇偶填充只看有哪些边、不看怎么连,对角相碰的像素随便怎么走都对。
+ */
+export const outlineD = (runs: [number, number, number][]): string => {
+  // 坐标压成一个数当键(允许到 -99),比拼字符串快得多。
+  const K = 1024
+  const at = (x: number, y: number) => (y + 99) * K + x + 99
+  const on = new Set<number>()
+  for (const [x, y, w] of runs) for (let i = 0; i < w; i++) on.add(at(x + i, y))
+  // 每个像素的四条边里,邻格是空的才算边界;顺时针走,按起点存。
+  const next = new Map<number, number[]>()
+  const edge = (from: number, to: number) => {
+    const l = next.get(from)
+    if (l) l.push(to)
+    else next.set(from, [to])
   }
-  return out
+  for (const [x, y, w] of runs)
+    for (let i = x; i < x + w; i++) {
+      const p = at(i, y)
+      if (!on.has(p - K)) edge(p, p + 1)
+      if (!on.has(p + 1)) edge(p + 1, p + 1 + K)
+      if (!on.has(p + K)) edge(p + 1 + K, p + K)
+      if (!on.has(p - 1)) edge(p + K, p)
+    }
+  const xy = (p: number): [number, number] => [(p % K) - 99, Math.floor(p / K) - 99]
+  let d = ''
+  let px = 0
+  let py = 0
+  for (const [k, l] of next)
+    while (l.length > 0) {
+      const [sx, sy] = xy(k)
+      const pts: [number, number][] = [[sx, sy]]
+      let [x, y] = xy(l.shift()!)
+      while (x !== sx || y !== sy) {
+        const a = pts[pts.length - 1]
+        const b = pts[pts.length - 2]
+        // 和上一段同方向就并成一段。
+        if (b && ((a[0] === b[0] && a[0] === x) || (a[1] === b[1] && a[1] === y))) pts[pts.length - 1] = [x, y]
+        else pts.push([x, y])
+        ;[x, y] = xy(next.get(at(x, y))!.shift()!)
+      }
+      d += d === '' ? `M${sx} ${sy}` : `m${sx - px} ${sy - py}`
+      for (let q = 1; q < pts.length; q++) {
+        const dx = pts[q][0] - pts[q - 1][0]
+        const dy = pts[q][1] - pts[q - 1][1]
+        d += dy === 0 ? `h${dx}` : `v${dy}`
+      }
+      d += 'z'
+      px = sx
+      py = sy
+    }
+  return d
 }
 
 export class Ink {
@@ -256,6 +296,16 @@ export type Costume = {
   skin?: string
   /** 画布宽度,道具多的角色更宽。 */
   w?: number
+  /** 画面比普通角色高(大帽子、雪人)时,窄条里要露出多少行;整只按这个缩进同样的高度。 */
+  rows?: number
+  /** 画布左边再多露几格(滑冰的雪沫、云的尾巴)。 */
+  left?: number
+  /** 冻住时停在第几帧(默认第一帧)。 */
+  still?: number
+  /** 只在冬季主题里上场。 */
+  winter?: boolean
+  /** 常驻:固定站在进度条旁边,不轮换、不打瞌睡。 */
+  resident?: boolean
   /** 整体上下浮动(飞行、太空)。 */
   bob?: boolean
   /** 每帧调用:back 画在身体后面,front 画在身体前面;k 是第几段帧。 */
@@ -272,7 +322,7 @@ export const TILE_W = 44
 /** 脚底中心的 x:偏左,右边留地方拿道具。 */
 const FOOT_X = 17
 
-const framePaths = (sp: Sprite, f: Uint8Array, dx: number, dy: number, skin: Skin): string => {
+const framePaths = (sp: Sprite, f: Uint8Array, dx: number, dy: number, skin: Skin): string[] => {
   const runs = new Map<number, [number, number, number][]>()
   for (let y = 0; y < sp.h; y++) {
     let x = 0
@@ -287,9 +337,7 @@ const framePaths = (sp: Sprite, f: Uint8Array, dx: number, dy: number, skin: Ski
       x += n
     }
   }
-  let out = ''
-  for (const [c, rs] of runs) out += `<path fill="${recolor(sp.palette[c], skin)}" d="${rectsD(mergeRuns(rs))}"/>`
-  return out
+  return [...runs].map(([c, rs]) => `<path fill="${recolor(sp.palette[c], skin)}" d="${outlineD(rs)}"/>`)
 }
 
 const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((v, i) => v === b[i])
@@ -313,8 +361,6 @@ export type DrawOpts = {
   box?: { w: number; h: number }
   frozen?: boolean
   snow?: boolean
-  /** 冬季主题:身边飘雪;数字是种子,每只的雪不一样。 */
-  winter?: number
   /** 点一下时演一遍这段动作(打招呼),再回到原动作;只在可交互的 SVG 里生效,悬停不变。快速连点 5 下会晕倒转圈。 */
   greet?: string
   /** 压缩会话:hold = 一直被横着压扁(微微颤),pop = 弹回原样一次。 */
@@ -437,7 +483,7 @@ const zzz = (): string => {
 /** 被吵醒:头顶一个闪烁的感叹号。 */
 const bang = (): string =>
   `<g fill="#e9a23b"><animate attributeName="opacity" values="1;.2;1" dur=".45s" repeatCount="indefinite"/>` +
-  `<rect x="${FOOT_X + 7}" y="1" width="1" height="3"/><rect x="${FOOT_X + 7}" y="5" width="1" height="1"/></g>`
+  `<rect x="${FOOT_X + 7}" y="6" width="1" height="3"/><rect x="${FOOT_X + 7}" y="10" width="1" height="1"/></g>`
 
 const memo = new Map<string, string>()
 
@@ -448,7 +494,7 @@ const memo = new Map<string, string>()
  */
 export const drawSvg = (clipId: string, skin: Skin, o: DrawOpts = {}): string => {
   const c = o.costume
-  const key = `${clipId}|${skin.id}|${c?.id ?? '-'}|${o.box ? `${o.box.w}x${o.box.h}` : 'raw'}|${o.frozen ? 1 : 0}|${o.snow ? 1 : 0}|${o.greet ?? ''}|${o.squash ?? ''}|${o.sleep ? 1 : 0}|${o.alarm ? 1 : 0}|${o.winter ?? ''}`
+  const key = `${clipId}|${skin.id}|${c?.id ?? '-'}|${o.box ? `${o.box.w}x${o.box.h}` : 'raw'}|${o.frozen ? 1 : 0}|${o.snow ? 1 : 0}|${o.greet ?? ''}|${o.squash ?? ''}|${o.sleep ? 1 : 0}|${o.alarm ? 1 : 0}`
   const hit = memo.get(key)
   if (hit) return hit
   const sp = sprite(clipId)
@@ -468,38 +514,56 @@ export const drawSvg = (clipId: string, skin: Skin, o: DrawOpts = {}): string =>
     const ticks = clip?.slow ?? 1
     const reel = c && clip?.loopFrom ? s2.frames.slice(clip.loopFrom) : s2.frames
     const spans: { f: Uint8Array; n: number }[] = []
-    for (const f of o.frozen ? [s2.frames[0]] : reel) {
+    for (const f of o.frozen ? [s2.frames[(id === c?.clip && c.still) || 0]] : reel) {
       const last = spans[spans.length - 1]
       if (last && same(last.f, f)) last.n += ticks
       else spans.push({ f, n: ticks })
     }
-    const total = spans.reduce((a, x) => a + x.n, 0)
-    const dur = (total / FPS).toFixed(3)
-    const paint = (f: Uint8Array, k: number) => {
-      if (!c?.dress) return framePaths(s2, f, ox, oy, skin)
+    // 三层从下到上:道具背面、身体、道具正面。身体按颜色拆开;同一块内容在不同帧里重复出现时只画一次,
+    // 再把出现时段相同的几块并进一个 <g>,省掉大量重复像素(窄条的 Svg 总量有上限)。
+    const tiers: Map<string, number[]>[] = [new Map(), new Map(), new Map()]
+    const show = (tier: number, part: string, k: number) => {
+      if (!part) return
+      const l = tiers[tier].get(part)
+      if (l) l.push(k)
+      else tiers[tier].set(part, [k])
+    }
+    spans.forEach(({ f }, k) => {
+      for (const part of framePaths(s2, f, ox, oy, skin)) show(1, part, k)
+      if (!c?.dress) return
       const back = new Ink()
       const front = new Ink()
       c.dress(anchorOf(s2, f, ox, oy), k, back, front)
-      return back.svg() + framePaths(s2, f, ox, oy, skin) + front.svg()
-    }
-    if (spans.length === 1) return `<g>${paint(spans[0].f, 0)}</g>`
-    let out = ''
-    let at = 0
-    spans.forEach((x, k) => {
-      const a = at / total
-      const b = (at + x.n) / total
-      at += x.n
-      const q = (v: number) => v.toFixed(4)
-      const anim =
-        a === 0 ? `values="1;0" keyTimes="0;${q(b)}"`
-          : b >= 1 ? `values="0;1" keyTimes="0;${q(a)}"`
-            : `values="0;1;0" keyTimes="0;${q(a)};${q(b)}"`
-      out +=
-        `<g opacity="${a === 0 ? 1 : 0}">` +
-        `<animate attributeName="opacity" calcMode="discrete" ${anim} dur="${dur}s" repeatCount="indefinite"/>` +
-        paint(x.f, k) + `</g>`
+      show(0, back.svg(), k)
+      show(2, front.svg(), k)
     })
-    return out
+    const total = spans.reduce((a, x) => a + x.n, 0)
+    const starts: number[] = []
+    spans.reduce((a, x, k) => ((starts[k] = a), a + x.n), 0)
+    const q = (v: number) => `${+(v / total).toFixed(4)}`.replace(/^0\./, '.')
+    const dur = `${+(total / FPS).toFixed(3)}s`
+    return tiers.map(tier => {
+      const byTime = new Map<string, string>()
+      for (const [part, ks] of tier) {
+        const key = ks.join(',')
+        byTime.set(key, (byTime.get(key) ?? '') + part)
+      }
+      let out = ''
+      for (const [key, parts] of byTime) {
+        const on = new Set(key.split(',').map(Number))
+        if (on.size === spans.length) { out += parts; continue }
+        const values: number[] = []
+        const times: string[] = []
+        spans.forEach((_, k) => {
+          const v = on.has(k) ? 1 : 0
+          if (k > 0 && v === values[values.length - 1]) return
+          values.push(v)
+          times.push(q(starts[k]))
+        })
+        out += `<g opacity="${values[0]}"><animate attributeName="opacity" calcMode="discrete" values="${values.join(';')}" keyTimes="${times.join(';')}" dur="${dur}" repeatCount="indefinite"/>${parts}</g>`
+      }
+      return out
+    }).join('')
   }
 
   let body = strip(clipId)
@@ -523,8 +587,8 @@ export const drawSvg = (clipId: string, skin: Skin, o: DrawOpts = {}): string =>
   // 可点的角色:招呼动作 + 连点 5 下晕倒转圈;最上面的透明板接点击,点在身边空白处也算。
   if (greet) inner = dizzy(ripple(H) + bounce(inner, H) + sparks(W), H) + orbit() + tapLayers(W, H)
   const svg =
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" shape-rendering="crispEdges"${greet ? ' id="r"' : ''}>` +
-    (o.winter !== undefined ? snowfall(W, H, o.winter) : '') + inner + (o.snow ? snow(W, H) : '') +
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" shape-rendering="crispEdges" fill-rule="evenodd"${greet ? ' id="r"' : ''}>` +
+    inner + (o.snow ? snow(W, H) : '') +
     `</svg>`
   memo.set(key, svg)
   return svg

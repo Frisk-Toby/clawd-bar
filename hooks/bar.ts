@@ -4,7 +4,7 @@ import type { View } from './state'
 
 // ---------- 进度条 ----------
 export const BAR_W = 120
-export const BAR_H = 15
+export const BAR_H = 12
 /** 左右留白:光头在两端时光晕和光环也是完整的圆,不被画框切掉。 */
 export const BAR_PAD = 7
 export const BAR_SVG_W = BAR_W + BAR_PAD * 2
@@ -68,7 +68,7 @@ export const barSvg = (v: View): string => {
     for (let x = 2; x <= W - 2; x += 6) dots += `<circle cx="${x}" cy="${cy}" r="1" fill="${ICE}"/>`
     g = `<g opacity=".8">${dots}<animate attributeName="opacity" values=".85;.35;.85" dur="3.2s" repeatCount="indefinite"/></g>`
   }
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${-BAR_PAD} 0 ${BAR_SVG_W} ${BAR_H}" width="${BAR_SVG_W}" height="${BAR_H}">${g}</svg>`
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${-BAR_PAD} 1.5 ${BAR_SVG_W} ${BAR_H}" width="${BAR_SVG_W}" height="${BAR_H}">${g}</svg>`
 }
 
 export const textBar = (v: View, cells = 10): string => {
