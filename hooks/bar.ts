@@ -1,5 +1,5 @@
-// 缓存圆环(像素方块 + 迸射粒子)、终端的纯文字进度条,和右上角呼吸发光的 Claude 星芒。
-import { AMBER, ICE, MUTED, RED } from './state'
+// 缓存圆环(画风跟小人、雪人一套)、终端的纯文字进度条,和右上角呼吸发光的 Claude 星芒。
+import { AMBER, ICE, RED } from './state'
 import type { View } from './state'
 
 // ---------- 缓存圆环 ----------
@@ -7,11 +7,16 @@ import type { View } from './state'
 export const RING_W = 48
 export const RING_H = 30
 
-/** 一套配色:lo/base/hi 是像素块的三档深浅,spark 是闪动和扫过的亮块,text 给旁边的分钟数。全程不用白色。 */
-export type Tone = { lo: string; base: string; hi: string; spark: string; text: string }
-export const TONE: Tone = { lo: '#1734d6', base: '#2350ff', hi: '#4a80ff', spark: '#6cc6ff', text: '#4a78ff' }
-const SOON_TONE: Tone = { lo: '#c8741f', base: AMBER, hi: '#f3b659', spark: '#ffd98a', text: AMBER }
-const LAST_TONE: Tone = { lo: '#b53630', base: RED, hi: '#f07a70', spark: '#ffb0a3', text: RED }
+/** 画法跟小人、雪人一套:1 像素一格、平涂、左上亮右下暗。text 给环里和旁边的字。 */
+export type Tone = { hi: string; base: string; lo: string; text: string }
+export const TONE: Tone = { hi: '#a9d3ee', base: '#6fafdb', lo: '#4a86b8', text: '#5a9fd0' }
+const SOON_TONE: Tone = { hi: '#f6c878', base: AMBER, lo: '#bd7a24', text: AMBER }
+const LAST_TONE: Tone = { hi: '#f2877f', base: RED, lo: '#b03a34', text: RED }
+const COLD_TONE: Tone = { hi: '#d3e8f6', base: '#a9cfe8', lo: ICE, text: ICE }
+const SNOW = '#ffffff'
+const SNOW_EDGE = '#bfd8ea'
+/** 飘雪的三种颜色(同 winter.ts)。 */
+const FLAKES = ['#86b4d8', '#a6c8e0', '#c6dbea']
 
 /** 固定的伪随机(0~1):同一格每次重绘都一样,图案不会乱跳。 */
 const noise = (c: number, r: number, k = 0): number => {
@@ -26,113 +31,98 @@ const ink = () => {
     out: (attr = (key: string) => `fill="${key}"`, inner = (_: string) => '') => [...m].map(([k, d]) => `<path ${attr(k)} d="${d}">${inner(k)}</path>`).join(''),
   }
 }
-/** 一跳一跳的闪动(不渐变,像素味)。 */
-const blink = (i: number, dur = 1.8) =>
-  `<animate attributeName="opacity" calcMode="discrete" values="${['1;0;1;1', '0;1;1;0', '1;1;0;1'][i % 3]}" dur="${dur}s" repeatCount="indefinite"/>`
-
 /** 3×5 像素数字,每行 3 位。 */
 const GLYPH = ['75557', '26227', '71747', '71717', '55711', '74717', '74757', '71122', '75757', '75717']
 
-/** 环的内外半径、迸射粒子数。环几乎顶满窄条高度,中间留给两位像素数字。 */
-const R0 = 10.6
-const R1 = 13.6
-const BURST = 20
-const S = 2
+/** 环 3 像素粗;圆心压低 1 像素,顶上留给积雪。 */
+const R0 = 9.4
+const R1 = 12.6
 const CX = RING_W / 2
-const CY = RING_H / 2
+const CY = 16
 /** 从 12 点钟方向顺时针转了几圈(0~1)。 */
 const turnOf = (x: number, y: number) => (Math.atan2(x, -y) / (Math.PI * 2) + 1) % 1
 
-/**
- * 缓存圆环:像素方块拼成一圈,亮着的弧 = 还剩多少(从 12 点顺时针),弧尾越来越散;
- * 粒子从亮弧上一阵阵往外迸(先快后慢、一格一格跳、越远越淡),弧尾最密;一道亮光沿弧转圈。
- */
-const ring = (frac: number, busy: boolean, hot: boolean, mins: number, t: Tone): string => {
-  const lit = ink(), dim = ink(), loose = ink()
-  const glow: string[] = Array.from({ length: 12 }, () => '')
-  const f = busy ? 1 : Math.max(0.04, frac)
-  const n = Math.ceil(R1 / S)
-  for (let i = -n; i < n; i++)
-    for (let j = -n; j < n; j++) {
-      const cx = i * S + S / 2, cy = j * S + S / 2
-      const d = Math.hypot(cx, cy)
-      if (d < R0 || d > R1) continue
-      const x = CX + i * S, y = CY + j * S
-      const a = turnOf(cx, cy), k = noise(i, j)
-      if (a >= f) {
-        dim.add(t.base, x, y, S)
-        continue
-      }
-      const tail = busy ? 0 : Math.max(0, 1 - (f - a) / Math.min(0.28, f * 0.6))
-      if (tail > 0 && noise(i, j, 3) < tail * 0.62) { dim.add(t.base, x, y, S); continue }
-      const col = (i + j) % 2 ? t.lo : k < 0.3 ? t.spark : t.hi
-      if (noise(i, j, 5) < 0.1 + tail * 0.4) loose.add(`${Math.floor(noise(i, j, 7) * 3)}`, x, y, S)
-      else lit.add(col, x, y, S)
-      glow[Math.floor(a * 12)] += `M${x} ${y}h2v2h-2z`
-    }
-
-  const lap = busy ? 1.2 : 3.6
-  const arcs = glow.map((d, i) => (d
-    ? `<path fill="${t.spark}" opacity="0" d="${d}"><animate attributeName="opacity" calcMode="discrete" values=".95;.5;0;0;0;0;0;0;0;0;0;0" dur="${lap}s" begin="${((i / 12) * lap - lap).toFixed(2)}s" repeatCount="indefinite"/></path>`
-    : '')).join('')
-
-  // 迸射:每颗从环外缘沿半径往外冲,上下空间小就少飞一点,左右飞得远。
-  const dur = busy ? 1 : hot ? 1.2 : 2
-  let sparks = ''
-  for (let i = 0; i < BURST; i++) {
-    const atTail = !busy && i % 5 < 3
-    const a = (atTail ? f - noise(i, 1) * Math.min(0.12, f) : ((i + noise(i, 2)) / BURST) * f) * Math.PI * 2
-    const dx = Math.sin(a), dy = -Math.cos(a)
-    const size = i % 2 === 0 ? 2 : 1
-    const r = R1 - 1
-    const x0 = Math.round(CX + dx * r), y0 = Math.round(CY + dy * r)
-    // 正上正下没地方飞,往两侧偏;飞出画框的自然被裁掉
-    const vx = dx * 13 + (Math.abs(dx) < 0.5 ? (noise(i, 4) < 0.5 ? -10 : 10) : 0), vy = dy * 7
-    const hop = [0, 0.45, 0.7, 0.85, 0.95, 1].map(e => {
-      const x = Math.round(x0 + vx * e)
-      const y = Math.round(y0 + vy * e)
-      return `${x - x0} ${y - y0}`
-    }).join(';')
-    const time = `calcMode="discrete" dur="${dur}s" begin="-${(((i % 4) / 4 + noise(i, 6) * 0.12) * dur).toFixed(2)}s" repeatCount="indefinite"`
-    sparks += `<path fill="${i % 2 ? t.spark : t.hi}" opacity="0" d="M${x0} ${y0}h${size}v${size}h-${size}z">` +
-      `<animateTransform attributeName="transform" type="translate" values="${hop}" ${time}/>` +
-      `<animate attributeName="opacity" values="1;1;.9;.6;.35;0" ${time}/></path>`
-  }
-
-  // 中间:剩余分钟;忙碌时没有倒计时,换成一颗一明一暗的像素核。
-  let core = ''
-  if (!busy) {
-    const s = String(Math.min(99, mins))
-    const left = CX - (s.length * 4 - 1)
-    let d = ''
-    ;[...s].forEach((ch, q) => [...GLYPH[+ch]!].forEach((row, y) => {
-      for (let b = 0; b < 3; b++) if ((+row >> (2 - b)) & 1) d += `M${left + q * 8 + b * 2} ${CY - 5 + y * 2}h2v2h-2z`
-    }))
-    core = `<path fill="${t.text}" d="${d}"/>`
-  } else {
-    const c = (r: number) => `M${CX - r} ${CY - r}h${r * 2}v${r * 2}h-${r * 2}z`
-    core = `<path fill="${t.base}" d="${c(2)}"/><path fill="${t.spark}" d="M${CX - 4} ${CY - 1}h2v2h-2zM${CX + 2} ${CY - 1}h2v2h-2zM${CX - 1} ${CY - 4}h2v2h-2zM${CX - 1} ${CY + 2}h2v2h-2z">` +
-      `<animate attributeName="opacity" calcMode="discrete" values="1;.4;0;0" dur="${dur}s" repeatCount="indefinite"/></path>`
-  }
-  return dim.out(k => `fill="${k}" opacity=".24"`) + lit.out() + loose.out(() => `fill="${t.hi}"`, k => blink(+k, busy ? 0.8 : 1.8)) + arcs + core + sparks
+/** 环顶上堆的雪:跟地上的积雪一样,白色,顶上一道淡蓝边。 */
+const cap = (): string => {
+  const s = ink()
+  const deep = [1, 2, 2, 3, 3, 4, 3, 3, 4, 3, 3, 2, 2, 1]
+  deep.forEach((h, i) => {
+    const x = i - 7
+    const top = Math.round(CY - Math.sqrt(R1 * R1 - (x + 0.5) ** 2)) - (h > 1 ? 2 : 1)
+    s.add(SNOW_EDGE, CX + x, top, 1)
+    s.add(SNOW, CX + x, top + 1, 1, h)
+  })
+  return s.out()
 }
 
-/** 缓存圆环。忙碌时整圈亮、粒子加速;快过期变琥珀、最后一分钟变红;过期只剩一圈冰蓝残点,不动。 */
-export const ringSvg = (v: View): string => {
+/** 从亮弧上飘出去的雪花:近处十字、远处小点,匀速散开、慢慢淡掉。 */
+const flakes = (f: number, busy: boolean, hot: boolean, t: Tone): string => {
+  const n = 9, dur = busy ? 1.8 : hot ? 2.2 : 3.6
+  let out = ''
+  for (let i = 0; i < n; i++) {
+    const a = (i % 3 < 2 && !busy ? f - noise(i, 1) * Math.min(0.1, f) : ((i + noise(i, 2)) / n) * f) * Math.PI * 2
+    const dx = Math.sin(a), dy = -Math.cos(a)
+    const x = Math.round(CX + dx * R1), y = Math.round(CY + dy * R1)
+    const shape = i % 3 === 0 ? 'm1 0h1v1h1v1h-1v1h-1v-1h-1v-1h1z' : i % 3 === 1 ? 'h2v2h-2z' : 'h1v1h-1z'
+    const vx = Math.round(dx * 11 + (Math.abs(dx) < 0.5 ? (noise(i, 4) < 0.5 ? -12 : 12) : 0)), vy = Math.round(dy * 5 + 3)
+    const time = `dur="${dur}s" begin="-${((i / n) * dur).toFixed(2)}s" repeatCount="indefinite"`
+    out += `<path fill="${i % 2 ? t.hi : FLAKES[i % 3]}" d="M${x} ${y}${shape}"><animateTransform attributeName="transform" type="translate" values="0 0;${vx} ${vy}" ${time}/><animate attributeName="opacity" values="0;1;.9;0" keyTimes="0;.15;.6;1" ${time}/></path>`
+  }
+  return out
+}
+
+const digits = (mins: number, fill: string): string => {
+  const s = String(Math.min(99, mins))
+  const left = CX - (s.length * 4 - 1)
+  let d = ''
+  ;[...s].forEach((ch, q) => [...GLYPH[+ch]!].forEach((row, y) => {
+    for (let b = 0; b < 3; b++) if ((+row >> (2 - b)) & 1) d += `M${left + q * 8 + b * 2} ${CY - 5 + y * 2}h2v2h-2z`
+  }))
+  return `<path fill="${fill}" d="${d}"/>`
+}
+/** 中间的一片大雪花(忙碌和过期时没有倒计时)。 */
+const bigFlake = (fill: string): string => {
+  const d = [[-1, -6, 2, 12], [-6, -1, 12, 2], [-4, -4, 2, 2], [2, -4, 2, 2], [-4, 2, 2, 2], [2, 2, 2, 2]]
+    .map(([x, y, w, h]) => `M${CX + x!} ${CY + y!}h${w}v${h}h-${w}z`).join('')
+  return `<path fill="${fill}" d="${d}"/>`
+}
+
+/** 圆环本体。f = 亮到几圈;弧尾最后一小截断成几块。 */
+const band = (f: number, t: Tone): string => {
+  const lit = ink(), dim = ink()
+  const n = Math.ceil(R1)
+  for (let j = -n; j < n; j++)
+    for (let i = -n; i < n; i++) {
+      const cx = i + 0.5, cy = j + 0.5, d = Math.hypot(cx, cy)
+      if (d < R0 || d > R1) continue
+      const a = turnOf(cx, cy)
+      const gap = f < 1 && f - a < 0.09 && Math.floor((f - a) * 2 * Math.PI * 11) % 3 === 2
+      if (a >= f || gap) { dim.add('#a6c8e0', CX + i, CY + j, 1); continue }
+      const side = (cx + cy) / d
+      const col = d > R1 - 1.2 && side > 0.5 ? t.lo : d > R1 - 1.2 && side < -0.5 ? t.hi : d < R0 + 1 && side < -0.9 ? t.lo : t.base
+      lit.add(col, CX + i, CY + j, 1)
+    }
+  return dim.out(k => `fill="${k}" opacity=".38"`) + lit.out()
+}
+
+/**
+ * 缓存圆环,画风跟小人一致。亮弧 = 还剩多少(从 12 点顺时针),环里写分钟,小雪花从弧上飘出去。
+ * 忙碌:整圈亮,中间大雪花慢慢闪;快过期琥珀、最后一分钟红;过期整圈冻成冰蓝,不动。winter = 环顶堆雪。
+ */
+export const ringSvg = (v: View, winter = false): string => {
   let g = ''
-  if (v.mood === 'cold' || v.mood === 'hello') {
-    const r = 9
-    const d = Array.from({ length: 12 }, (_, i) => {
-      const a = (i / 12) * Math.PI * 2
-      return `M${Math.round(CX + Math.sin(a) * r) - 1} ${Math.round(CY - Math.cos(a) * r) - 1}h2v2h-2z`
-    }).join('')
-    g = `<path fill="${v.mood === 'cold' ? ICE : MUTED}" opacity="${v.mood === 'cold' ? 0.8 : 0.4}" d="${d}"/>`
-  } else {
+  if (v.mood === 'cold') g = band(1, COLD_TONE) + bigFlake(ICE)
+  else if (v.mood === 'hello') g = band(0, TONE)
+  else if (v.mood === 'busy')
+    g = band(1, TONE) + `<g>${bigFlake(TONE.text)}<animate attributeName="opacity" values="1;.45;1" dur="1.8s" repeatCount="indefinite"/></g>` + flakes(1, true, false, TONE)
+  else {
     const hot = v.mood === 'soon'
     const t = !hot ? TONE : v.leftMs <= 60_000 ? LAST_TONE : SOON_TONE
-    g = ring(Math.min(1, v.leftMs / v.ttlMs), v.mood === 'busy', hot, Math.max(1, Math.ceil(v.leftMs / 60_000)), t)
+    // 环顶的雪会盖住最开头一小段,快过期时至少露出一截
+    const f = Math.max(winter ? 0.16 : 0.05, Math.min(1, v.leftMs / v.ttlMs))
+    g = band(f, t) + digits(Math.max(1, Math.ceil(v.leftMs / 60_000)), t.text) + flakes(f, false, hot, t)
   }
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${RING_W} ${RING_H}" width="${RING_W}" height="${RING_H}" shape-rendering="crispEdges">${g}</svg>`
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${RING_W} ${RING_H}" width="${RING_W}" height="${RING_H}" shape-rendering="crispEdges">${g}${winter ? cap() : ''}</svg>`
 }
 
 export const textBar = (v: View, cells = 10): string => {

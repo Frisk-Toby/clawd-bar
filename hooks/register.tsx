@@ -384,7 +384,7 @@ export const register: Register = on => {
     const right = (v.mood === 'cold' || v.mood === 'soon' ? RIGHT_PX + 108 : RIGHT_PX) + 50 + (nt.mode === 'off' ? 0 : nt.waitUntil ? 80 : 40)
     const sky = skyCells(columns)
     // 固定部件先算好,从总预算里扣掉,剩下的给角色。
-    const barS = ringSvg(v)
+    const barS = ringSvg(v, winter)
     const sparkS = sparkSvg()
     const skyS = isOpen ? pixelSky(sky, nt.waitUntil !== null, winter) : ''
     const dotsLen = isOpen && wk ? weekDots(wk.used, allow).length : 0
