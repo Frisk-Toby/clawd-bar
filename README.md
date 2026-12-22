@@ -7,9 +7,9 @@
 它们陪你写代码，也替你盯着 prompt 缓存还剩多久。
 
 <img src="https://img.shields.io/badge/Claude_Code-plugin-d97757?style=flat-square" alt="Claude Code plugin">
-<img src="https://img.shields.io/badge/版本-1.1.2-c96c4f?style=flat-square" alt="version">
+<img src="https://img.shields.io/badge/版本-1.2.0-c96c4f?style=flat-square" alt="version">
 <img src="https://img.shields.io/badge/角色-17_个职业-e7b64f?style=flat-square" alt="17 costumes">
-<img src="https://img.shields.io/badge/测试-22_通过-7fc8a9?style=flat-square" alt="tests">
+<img src="https://img.shields.io/badge/测试-28_通过-7fc8a9?style=flat-square" alt="tests">
 <a href="https://github.com/Frisk-Toby/clawd-bar/releases/latest"><img src="https://img.shields.io/github/v/release/Frisk-Toby/clawd-bar?style=flat-square&color=b39ae6&label=发行版" alt="release"></a>
 
 <br><br>
@@ -59,9 +59,17 @@
 <img src="docs/antics.svg" alt="压扁、打瞌睡、惊醒、慌张、冻住" width="100%">
 
 - **压缩会话**:全员被横着压扁，压完"啵"地弹回来。
-- **你 10 分钟没说话**:从左往右，一只接一只坐下打坐打瞌睡，头顶冒小 z。
-- **你终于开口**:全员吓一跳，头顶冒感叹号。
+- **你 10 分钟没说话**:从左往右，一只接一只打起瞌睡，头顶冒小 z。
+- **你终于开口**:睡着的伸个懒腰，其余的吓一跳，头顶冒感叹号。
 - **每天换一次队形**:每天洗一次牌，每分钟整队挪一格，新的小人从左边走进来。
+
+<br>
+
+## ✦ 冬季主题
+
+12 月到次年 2 月自动下雪：雪花、极光和冰面铺在小人身后，滑冰的和堆雪人的两只常驻在进度条旁边，拆礼物的也会来轮班。
+
+想手动开关，点 ☾ 展开后按 ❄,或者用 `/clawd 主题 <冬季|关|自动>`。
 
 <br>
 
@@ -170,6 +178,7 @@ claude plugin update clawd-bar@clawd-bar
 | `/clawd 角色 <名字\|自动>` | 指定领衔角色 |
 | `/clawd 皮肤 <名字\|自动>` | 全员换皮肤 |
 | `/clawd 数量 <数字\|填满>` | 窄带上站几只 |
+| `/clawd 主题 <冬季\|关\|自动>` | 冬季主题，自动 = 12~2 月 |
 | `/clawd 时长 <分钟>` | 缓存 TTL,常用 60 或 5 |
 
 <details>
