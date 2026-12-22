@@ -5,6 +5,7 @@ import { COSTUMES, PANIC } from '../hooks/costumes'
 import { EMPTY_CALIB, addTurn, nextCost, settle } from '../hooks/cost'
 import * as REG from '../hooks/register'
 import * as CREW from '../hooks/crew'
+import { isWinter } from '../hooks/winter'
 
 const NOW = Date.parse('2098-12-31T22:00:00Z')
 const PROPS = {
@@ -130,7 +131,7 @@ test('每个角色的每种状态 SVG 都在 131072 字符以内', () => {
     }
     biggest = Math.max(biggest, drawSvg(c.clip, FROST, { costume: c, box, frozen: true, snow: true }).length)
   }
-  for (const c of CLIPS) biggest = Math.max(biggest, drawSvg(c.id, SKINS[0], { box: { w: 40, h: 34 } }).length)
+  for (const c of CLIPS) biggest = Math.max(biggest, drawSvg(c.id, SKINS[0], { box: { w: 44, h: 38 } }).length)
   expect(biggest < 131072).toBe(true)
 })
 
@@ -330,7 +331,57 @@ test('闲久了队员一只只打瞌睡(头顶冒 z)', async ($, on) => {
   // 缓存还热(5 分钟前刚回过)。
   await $.classic.SessionStart({ source: 'resume', seconds_since_last_response: 5 * 60 })
   const band = await mount($)
-  const zs = (await svgs(band)).filter((s: any) => String(s.props.source).includes('#cfd8ff'))
+  const zs = (await svgs(band)).filter((s: any) => String(s.props.alt).includes('瞌睡'))
   expect(zs.length).toBe(3)
+  await band.unmount()
+})
+
+const flakes = (s: string) => (s.match(/5\.6s/g) ?? []).length
+
+test('冬季主题:12 月自动下雪,❄ 按钮和 /clawd 主题 都能开关', async ($, on) => {
+  await boot($, on, 10 * 60)
+  let band = await mount($)
+  expect((await svgs(band)).slice(0, -1).every((s: any) => flakes(s.props.source) > 0)).toBe(true)
+  await band.press({ key: 'more' })
+  await band.unmount()
+  band = await mount($)
+  expect((await band.find({ key: 'winter' }))?.props.variant).toBe('primary')
+  const sky = async () => (await band.findAll({ type: 'Svg' })).find((s: any) => s.props.alt === '深夜模式').props.source
+  expect(await sky()).toContain('url(#au)')
+  await band.press({ key: 'winter' })
+  await band.unmount()
+  band = await mount($)
+  expect((await band.find({ key: 'winter' }))?.props.variant).toBeUndefined()
+  expect((await svgs(band)).every((s: any) => flakes(s.props.source) === 0)).toBe(true)
+  expect(await sky()).not.toContain('url(#au)')
+  await $.command.run({ command: 'clawd', args: '主题 冬季' })
+  await band.unmount()
+  band = await mount($)
+  expect((await band.find({ key: 'winter' }))?.props.variant).toBe('primary')
+  await band.unmount()
+})
+
+test('冬季自动只管 12~2 月', () => {
+  const at = (m: number) => isWinter({ season: 'auto' }, new Date(2026, m, 15).getTime())
+  expect([11, 0, 1].every(at)).toBe(true)
+  expect([2, 6, 10].some(at)).toBe(false)
+  expect(isWinter({ season: 'winter' }, new Date(2026, 6, 1).getTime())).toBe(true)
+})
+
+test('睡着的被叫醒先伸懒腰(最多两只),其余吓一跳', () => {
+  const a = { costume: COSTUMES[0], clip: 'Walking', skin: SKINS[0], frozen: false }
+  const crew = Array.from({ length: 5 }, () => ({ ...a }))
+  expect(CREW.applyAntics(crew, { wake: true, sleepers: 0, stretch: 4 }).map((x: any) => x.clip)).toEqual(['Stretching', 'Stretching', 'Excited', 'Excited', 'Excited'])
+})
+
+test('手动关掉的冬季主题,新会话里照样关着', async ($, on) => {
+  mock.store(on, { prefs: { lead: 'auto', skin: 'auto', ttl: 60, count: 0, season: 'off' } })
+  mock.clock(on, { now: NOW })
+  on('session.start', (_: unknown, e: any) => ({ cwd: e.cwd }))
+  on('command.register', () => ({ value: { command: 'clawd' } }))
+  on('session.usage', () => ({ value: { startedAt: 0, context: { window: 1000000 }, rateLimits: [] } }))
+  await $.session.start({ surface: 'desktop', isInteractive: true, cwd: '/w' })
+  const band = await mount($)
+  expect((await svgs(band)).every((s: any) => flakes(s.props.source) === 0)).toBe(true)
   await band.unmount()
 })

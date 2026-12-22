@@ -2,7 +2,7 @@
 export type CacheMark = { lastAt: number }
 
 /** 领衔角色 id 或 'auto';统一皮肤 id 或 'auto';缓存时长(分钟);同台数量(0 = 填满)。 */
-export type Prefs = { lead: string; skin: string; ttl: number; count: number }
+export type Prefs = { lead: string; skin: string; ttl: number; count: number; season: 'auto' | 'winter' | 'off' }
 
 /**
  * 深夜模式:档位(normal = 最多花开启时剩余周额度的 50%,free = 100%)、开启时剩余的周额度(%)、

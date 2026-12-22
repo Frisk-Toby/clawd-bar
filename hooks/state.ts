@@ -19,7 +19,7 @@ export const MUTED = '#8a857a'
 /** 月光色:深夜模式开着时的强调色。 */
 export const MOON = '#e8d9b0'
 
-export const DEFAULT_PREFS: Prefs = { lead: 'auto', skin: 'auto', ttl: 60, count: 0 }
+export const DEFAULT_PREFS: Prefs = { lead: 'auto', skin: 'auto', ttl: 60, count: 0, season: 'auto' }
 /** 窄条里每个角色的显示高度(像素)。 */
 export const SHOW_H = 36
 /** 估算:桌面版一列约多少像素,右侧进度条和文字占多宽。 */
@@ -28,7 +28,7 @@ export const RIGHT_PX = 260
 
 // 用到 read/update 的文件要自己再写一遍 atom(...) 声明(引擎静态扫描要求),key 和 shape 跟这里保持一致。
 export const cache = atom({ plugin: 'clawd-bar', key: 'cache' } as const, null as CacheMark | null, { shape: 'cache-1' })
-export const prefs = atom({ plugin: 'clawd-bar', key: 'prefs' } as const, DEFAULT_PREFS, { shape: 'prefs-7' })
+export const prefs = atom({ plugin: 'clawd-bar', key: 'prefs' } as const, DEFAULT_PREFS, { shape: 'prefs-8' })
 export const ctx = atom({ plugin: 'clawd-bar', key: 'ctx' } as const, null as Ctx | null, { shape: 'ctx-2' })
 export const calib = atom({ plugin: 'clawd-bar', key: 'calib' } as const, EMPTY_CALIB, { shape: 'calib-1' })
 export const NIGHT_OFF: Night = { mode: 'off', base: null, spent: 0, lastWeek: null, waitUntil: null, resumes: 0 }

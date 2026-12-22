@@ -29,6 +29,8 @@ export type Actor = {
   sleep?: boolean
   /** 刚被吵醒(头顶感叹号)。 */
   alarm?: boolean
+  /** 冬季主题:飘雪的种子。 */
+  winter?: number
 }
 
 export const showW = (c: Costume) => Math.round(((c.w ?? TILE_W) * SHOW_H) / TILE_H)
@@ -85,7 +87,7 @@ export const greetClip = (a: Actor) => (a.frozen ? undefined : a.clip === 'Wavin
 export const actorSvg = (a: Actor) =>
   drawSvg(a.clip, a.skin, {
     costume: a.costume, box: { w: a.costume.w ?? TILE_W, h: TILE_H }, frozen: a.frozen, snow: a.frozen, greet: greetClip(a),
-    squash: a.squash, sleep: a.sleep, alarm: a.alarm,
+    squash: a.squash, sleep: a.sleep, alarm: a.alarm, winter: a.winter,
   })
 
 // ---------- 小动作:压扁、打瞌睡、惊醒 ----------
@@ -95,22 +97,26 @@ export const SLEEP_AFTER = 10 * 60_000
 export const SLEEP_STEP = 90_000
 /** 被吵醒的样子维持多久。 */
 export const WAKE_MS = 3_000
+/** 睡着的被叫醒后伸个懒腰(客户端原动画 72 帧 = 6 秒);帧多、图大,最多两只伸。 */
+export const STRETCH_MS = 6_000
+export const STRETCHERS = 2
 
 /** 闲了这么久,该有几只在打瞌睡。 */
 export const sleepersAt = (idleMs: number) => (idleMs < SLEEP_AFTER ? 0 : 1 + Math.floor((idleMs - SLEEP_AFTER) / SLEEP_STEP))
 
-export type Antics = { squash?: 'hold' | 'pop'; wake: boolean; sleepers: number }
+export type Antics = { squash?: 'hold' | 'pop'; wake: boolean; sleepers: number; stretch?: number }
 
 /**
  * 把此刻的小动作叠到队伍上。优先级:冻住(缓存过期)> 压扁(压缩中)> 惊醒 > 打瞌睡(从左往右一只只睡着,
- * 睡的换成打坐动作 + 头顶小 z)。
+ * 睡的换成客户端的瞌睡动作,自带 z)。醒来时原本睡着的先伸懒腰,其余的吓一跳。
  */
 export const applyAntics = (crew: Actor[], x: Antics): Actor[] =>
   crew.map((a, i) => {
     if (a.frozen) return a
     if (x.squash) return { ...a, squash: x.squash }
+    if (i < Math.min(x.stretch ?? 0, STRETCHERS)) return { ...a, clip: 'Stretching' }
     if (x.wake) return { ...a, clip: 'Excited', alarm: true }
-    if (i < x.sleepers) return { ...a, clip: 'Meditating', sleep: true }
+    if (i < x.sleepers) return { ...a, clip: 'Snooze', sleep: true }
     return a
   })
 

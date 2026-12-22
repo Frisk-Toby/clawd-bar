@@ -37,7 +37,7 @@ export const weekDots = (used: number, allow: number): string => {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} 8" width="${w}" height="8">${out}</svg>`
 }
 /** 面板左边按钮 + 圆点条 + 文字大约占多宽(像素),剩下的给像素夜景。 */
-export const PANEL_CTL_PX = 600
+export const PANEL_CTL_PX = 650
 export const skyCells = (columns: number) => Math.max(ART_W, Math.min(240, Math.floor((columns * PX_PER_COL - PANEL_CTL_PX) / SKY_CELL_W)))
 
 // ---------- 深夜模式 ----------

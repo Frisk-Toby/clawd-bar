@@ -2,6 +2,7 @@
 // 让职业服装和道具贴着身体一起动,再画成自带 SMIL 动画的 SVG。不跑脚本、不调模型。
 
 import { SPRITES } from './sprites'
+import { snowfall } from './winter'
 
 export type RawSprite = { w: number; h: number; palette: string[]; base: string; deltas: string[]; a0: number[] }
 type Sprite = { w: number; h: number; palette: string[]; frames: Uint8Array[]; ax: number; ay: number }
@@ -29,9 +30,10 @@ const sprite = (name: string): Sprite | undefined => {
 
 // ---------- 官方动作 ----------
 export type Mood = 'calm' | 'busy' | 'soon' | 'cold' | 'hello'
-export type Clip = { id: string; name: string; tall?: boolean; slow?: number }
+/** loopFrom:站在窄条里时从第几帧开始循环(前面是只该演一次的入场)。 */
+export type Clip = { id: string; name: string; tall?: boolean; slow?: number; loopFrom?: number }
 
-/** 18 段官方动作。tall 的会冒出头顶(灯泡、跳起),只在图鉴里放大看。 */
+/** 27 段官方动作(后 9 段取自 2026-12 新版桌面客户端)。tall 的会冒出头顶(灯泡、跳起),只在图鉴里放大看。 */
 export const CLIPS: Clip[] = [
   { id: 'Walking', name: '散步' },
   { id: 'Swaying', name: '摇摆' },
@@ -51,6 +53,15 @@ export const CLIPS: Clip[] = [
   { id: 'Thinking', name: '思考', tall: true },
   { id: 'Lightbulb', name: '灵光一闪', tall: true },
   { id: 'Spark', name: '火花', tall: true },
+  { id: 'Snooze', name: '打瞌睡', loopFrom: 10 },
+  { id: 'Stretching', name: '伸懒腰' },
+  { id: 'Hula', name: '草裙舞' },
+  { id: 'BreakDancing', name: '街舞', tall: true },
+  { id: 'Confetti', name: '撒花', tall: true },
+  { id: 'CrabWalking', name: '横着走' },
+  { id: 'Running', name: '奔跑' },
+  { id: 'Jumping', name: '起跳', tall: true },
+  { id: 'Disappointed', name: '失落' },
 ]
 export const clipById = (q: string): Clip | undefined =>
   CLIPS.find(c => c.id.toLowerCase() === q.toLowerCase() || c.name === q)
@@ -77,7 +88,7 @@ export const skinById = (q: string): Skin | undefined =>
   SKINS.find(s => s.id === q.toLowerCase() || s.name === q)
 
 const BODY = new Set(['#d97757', '#d87656'])
-const SHADE = new Set(['#be684d'])
+const SHADE = new Set(['#be684d', '#bf694d'])
 const EYE = new Set(['#141413', '#000000'])
 const recolor = (c: string, s: Skin) => {
   const k = c.toLowerCase()
@@ -302,6 +313,8 @@ export type DrawOpts = {
   box?: { w: number; h: number }
   frozen?: boolean
   snow?: boolean
+  /** 冬季主题:身边飘雪;数字是种子,每只的雪不一样。 */
+  winter?: number
   /** 点一下时演一遍这段动作(打招呼),再回到原动作;只在可交互的 SVG 里生效,悬停不变。快速连点 5 下会晕倒转圈。 */
   greet?: string
   /** 压缩会话:hold = 一直被横着压扁(微微颤),pop = 弹回原样一次。 */
@@ -435,7 +448,7 @@ const memo = new Map<string, string>()
  */
 export const drawSvg = (clipId: string, skin: Skin, o: DrawOpts = {}): string => {
   const c = o.costume
-  const key = `${clipId}|${skin.id}|${c?.id ?? '-'}|${o.box ? `${o.box.w}x${o.box.h}` : 'raw'}|${o.frozen ? 1 : 0}|${o.snow ? 1 : 0}|${o.greet ?? ''}|${o.squash ?? ''}|${o.sleep ? 1 : 0}|${o.alarm ? 1 : 0}`
+  const key = `${clipId}|${skin.id}|${c?.id ?? '-'}|${o.box ? `${o.box.w}x${o.box.h}` : 'raw'}|${o.frozen ? 1 : 0}|${o.snow ? 1 : 0}|${o.greet ?? ''}|${o.squash ?? ''}|${o.sleep ? 1 : 0}|${o.alarm ? 1 : 0}|${o.winter ?? ''}`
   const hit = memo.get(key)
   if (hit) return hit
   const sp = sprite(clipId)
@@ -451,9 +464,11 @@ export const drawSvg = (clipId: string, skin: Skin, o: DrawOpts = {}): string =>
     if (!s2) return ''
     const ox = dx + sp.ax - s2.ax
     const oy = dy + sp.ay - s2.ay
-    const ticks = clipById(id)?.slow ?? 1
+    const clip = clipById(id)
+    const ticks = clip?.slow ?? 1
+    const reel = c && clip?.loopFrom ? s2.frames.slice(clip.loopFrom) : s2.frames
     const spans: { f: Uint8Array; n: number }[] = []
-    for (const f of o.frozen ? [s2.frames[0]] : s2.frames) {
+    for (const f of o.frozen ? [s2.frames[0]] : reel) {
       const last = spans[spans.length - 1]
       if (last && same(last.f, f)) last.n += ticks
       else spans.push({ f, n: ticks })
@@ -502,13 +517,14 @@ export const drawSvg = (clipId: string, skin: Skin, o: DrawOpts = {}): string =>
     body = `<g><animateTransform attributeName="transform" type="translate" values="0 0;0 -1;0 0" dur="1.8s" repeatCount="indefinite"/>${body}</g>`
   let inner = (fx.under ?? '') + body + (fx.over ?? '')
   if (o.squash) inner = squashed(inner, H, o.squash)
-  if (o.sleep) inner += zzz()
+  // 客户端的瞌睡动画自带 z,不用再叠一份。
+  if (o.sleep && clipId !== 'Snooze') inner += zzz()
   if (o.alarm) inner += bang()
   // 可点的角色:招呼动作 + 连点 5 下晕倒转圈;最上面的透明板接点击,点在身边空白处也算。
   if (greet) inner = dizzy(ripple(H) + bounce(inner, H) + sparks(W), H) + orbit() + tapLayers(W, H)
   const svg =
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" shape-rendering="crispEdges"${greet ? ' id="r"' : ''}>` +
-    inner + (o.snow ? snow(W, H) : '') +
+    (o.winter !== undefined ? snowfall(W, H, o.winter) : '') + inner + (o.snow ? snow(W, H) : '') +
     `</svg>`
   memo.set(key, svg)
   return svg

@@ -5,13 +5,14 @@ import { BAR_H, BAR_SVG_W, SPARK_PX, barSvg, sparkSvg, textBar } from './bar'
 import { CLIPS, FROST, SKINS, TILE_H, TILE_W, drawSvg, skinById } from './clawd'
 import { EMPTY_CALIB, addTurn, fmtPct, nextCost, settle } from './cost'
 import { COSTUMES, costumeById } from './costumes'
-import { SVG_BUDGET, WAKE_MS, actorSvg, applyAntics, fitCrew, lineup, showW, sleepersAt } from './crew'
+import { STRETCH_MS, SVG_BUDGET, WAKE_MS, actorSvg, applyAntics, fitCrew, lineup, showW, sleepersAt } from './crew'
 import type { Antics } from './crew'
 import { KEEP_RULE, isKeep, keepLimit, keepTick, keepToggle } from './keep'
 import { DOTS_W, NIGHT_MODES, clockText, nightCap, nightHit, nightSet, nightSpend, nightTick, skyCells, weekDots, weekOf } from './night'
 import { SKY_CELL_W, SKY_PX_H, pixelSky } from './nightsky'
 import { AMBER, CLAY, DEFAULT_PREFS, KEEP_OFF, NIGHT_OFF, CTX_LIMIT, CTX_SOON, ICE, MOON, MUTED, PANE, RED, RIGHT_PX, SHOW_H, TICK_MS, checkAlerts, ctxPct, ctxTier, fmtAgo, savePrefs, stamp, takeContext, turns, viewOf, week } from './state'
 import type { Limit } from './state'
+import { isWinter } from './winter'
 export { viewOf, CTX_LIMIT, ctxPct, ctxTier } from './state'
 export { fitCrew, lineup, SVG_BUDGET } from './crew'
 export { barSvg } from './bar'
@@ -27,10 +28,10 @@ const ctx = atom({ plugin: 'clawd-bar', key: 'ctx' } as const, null as Ctx | nul
 const keep = atom({ plugin: 'clawd-bar', key: 'keep' } as const, KEEP_OFF, { shape: 'keep-1' })
 const night = atom({ plugin: 'clawd-bar', key: 'night' } as const, NIGHT_OFF, { shape: 'night-2' })
 const panel = atom({ plugin: 'clawd-bar', key: 'panel' } as const, false, { shape: 'panel-1' })
-const prefs = atom({ plugin: 'clawd-bar', key: 'prefs' } as const, DEFAULT_PREFS, { shape: 'prefs-7' })
+const prefs = atom({ plugin: 'clawd-bar', key: 'prefs' } as const, DEFAULT_PREFS, { shape: 'prefs-8' })
 
 // ---------- 小动作的状态(只活在这个会话进程里,不用存) ----------
-const antics = { lastUserAt: 0, lastDoneAt: 0, compacting: false, popUntil: 0, wakeUntil: 0 }
+const antics = { lastUserAt: 0, lastDoneAt: 0, compacting: false, popUntil: 0, wakeUntil: 0, stretchUntil: 0, stretchers: 0 }
 /** 压完弹回的动画演多久;到点重画一次换回原样。 */
 const POP_MS = 1000
 const redrawAfter = ($: EngineInterface, ms: number) => $.clock.after(ms, () => $.ui.invalidate('ui.render'))
@@ -66,7 +67,7 @@ async function measureNow($: EngineInterface) {
 }
 
 
-const USAGE = '用法:/clawd [图鉴] | 角色 <名|自动> | 皮肤 <名|自动> | 数量 <数字|填满> | 时长 <分钟>'
+const USAGE = '用法:/clawd [图鉴] | 角色 <名|自动> | 皮肤 <名|自动> | 数量 <数字|填满> | 时长 <分钟> | 主题 <冬季|关|自动>'
 
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
@@ -77,6 +78,7 @@ export const register: Register = on => {
       if (typeof saved.skin === 'string') s.skin = saved.skin
       if (typeof saved.ttl === 'number') s.ttl = saved.ttl
       if (typeof saved.count === 'number' && saved.lead !== undefined) s.count = saved.count
+      if (saved.season === 'winter' || saved.season === 'off') s.season = saved.season
       await update($, prefs, () => ({ ...DEFAULT_PREFS, ...s }))
     }
     const kept = (await $.store.get('calib')) as Partial<Calib> | undefined
@@ -85,7 +87,7 @@ export const register: Register = on => {
     await measureNow($)
     // 打瞌睡从会话打开那一刻开始算闲着多久。
     antics.lastUserAt = await $.clock.now()
-    await $.command.register({ name: 'clawd', description: 'Clawd 缓存条:图鉴 / 角色 <名> / 皮肤 <名> / 数量 <n|填满> / 时长 <分钟>' })
+    await $.command.register({ name: 'clawd', description: 'Clawd 缓存条:图鉴 / 角色 <名> / 皮肤 <名> / 数量 <n|填满> / 时长 <分钟> / 主题 <冬季|关|自动>' })
     $.clock.every(TICK_MS, () => {
       $.ui.invalidate('ui.render')
       void checkAlerts($)
@@ -142,8 +144,12 @@ export const register: Register = on => {
   on('prompt.submit', async ($, e, next) => {
     if ((e as { origin?: { kind?: string } }).origin?.kind === 'composer') {
       const now = await $.clock.now()
-      if (sleepersAt(now - Math.max(antics.lastUserAt, antics.lastDoneAt)) > 0) {
+      const asleep = sleepersAt(now - Math.max(antics.lastUserAt, antics.lastDoneAt))
+      if (asleep > 0) {
         antics.wakeUntil = now + WAKE_MS
+        antics.stretchUntil = now + STRETCH_MS
+        antics.stretchers = asleep
+        redrawAfter($, STRETCH_MS + 100)
         $.ui.invalidate('ui.render')
         redrawAfter($, WAKE_MS + 100)
       }
@@ -247,6 +253,12 @@ export const register: Register = on => {
       await savePrefs($, p => ({ ...p, ttl: Math.round(m) }))
       return { text: `缓存时长按 ${Math.round(m)} 分钟计算。` }
     }
+    if (verb === '主题' || verb === 'theme') {
+      const season = arg === '冬季' || arg === '冬天' || arg === 'winter' ? 'winter' : arg === '关' || arg === 'off' ? 'off' : isAuto ? 'auto' : null
+      if (!season) return { text: '主题可选:冬季 / 关 / 自动(12~2 月自动下雪)' }
+      await savePrefs($, p => ({ ...p, season }))
+      return { text: season === 'winter' ? '冬季主题已打开。' : season === 'off' ? '冬季主题已关闭。' : '冬季主题改为自动:12~2 月下雪。' }
+    }
     return { text: USAGE }
   })
 
@@ -261,6 +273,7 @@ export const register: Register = on => {
     const v = viewOf(await read($, cache), now, p.ttl, e.props.isWorking)
     const columns = e.props.bodyColumns ?? 100
     const roomy = columns >= 72
+    const winter = isWinter(p, now)
     const mins = Math.ceil(v.leftMs / 60_000)
 
     const cx = await read($, ctx)
@@ -339,6 +352,7 @@ export const register: Register = on => {
     const controls = (
       <Box key="night-ctl" flexDirection="row" alignItems="center" gap="sm" flexShrink={0}>
         <Button key="keep" label={kp.on ? `续 ${kp.count}/${keepLimit(p.ttl)}` : '续'} variant={kp.on ? 'primary' : undefined} onPress={() => keepToggle($)} />
+        <Button key="winter" label="❄" variant={winter ? 'primary' : undefined} onPress={() => savePrefs($, q => ({ ...q, season: winter ? 'off' : 'winter' }))} />
         <Text key="night-label" size={cap} color={MUTED}>  夜班</Text>
         {NIGHT_MODES.map(([m, name]) => (
           <Button key={`night-${m}`} label={name} variant={nt.mode === m ? 'primary' : undefined} onPress={() => nightSet($, m)} />
@@ -372,17 +386,20 @@ export const register: Register = on => {
     // 固定部件先算好,从总预算里扣掉,剩下的给角色。
     const barS = barSvg(v)
     const sparkS = sparkSvg()
-    const skyS = isOpen ? pixelSky(sky, nt.waitUntil !== null) : ''
+    const skyS = isOpen ? pixelSky(sky, nt.waitUntil !== null, winter) : ''
     const dotsLen = isOpen && wk ? weekDots(wk.used, allow).length : 0
     const fixed = barS.length + sparkS.length + skyS.length + dotsLen
     // 小动作:压缩中压扁 / 刚压完弹回,你一开口全员惊醒,闲久了从左往右一只只打瞌睡(只在缓存温热、没在干活时)。
     const x: Antics = {
       squash: antics.compacting ? 'hold' : now < antics.popUntil ? 'pop' : undefined,
       wake: now < antics.wakeUntil,
+      stretch: now < antics.stretchUntil ? antics.stretchers : 0,
       sleepers: v.mood === 'calm' && !e.props.isWorking ? sleepersAt(now - Math.max(antics.lastUserAt, antics.lastDoneAt)) : 0,
     }
+    // 冬季:每只身边各飘各的雪;冻住的本来就在飘雪,不再叠。
+    const cast = lineup(v, p, now, p.count > 0 ? p.count : COSTUMES.length).map(a => (winter && !a.frozen ? { ...a, winter: COSTUMES.indexOf(a.costume) } : a))
     // 先挑出能上场的,再叠小动作(打瞌睡从上场的最左边一只开始);动作换了图,按预算再复核一遍,超了从左边少站一只。
-    const crew = applyAntics(fitCrew(lineup(v, p, now, p.count > 0 ? p.count : COSTUMES.length), columns, right, a => actorSvg(a).length, SVG_BUDGET - fixed), x)
+    const crew = applyAntics(fitCrew(cast, columns, right, a => actorSvg(a).length, SVG_BUDGET - fixed), x)
     while (crew.length > 1 && crew.reduce((n, a) => n + actorSvg(a).length, 0) > SVG_BUDGET - fixed) crew.shift()
     const row = (
       <Box key="band" flexDirection="row" alignItems="flex-end" paddingX={1}>
@@ -391,7 +408,7 @@ export const register: Register = on => {
             <Box key={`a-${i}-${a.costume.id}`} flexShrink={0}>
               <Svg
                 source={actorSvg(a)}
-                alt={`Clawd · ${a.costume.name}`}
+                alt={`Clawd · ${a.costume.name}${a.sleep ? ' · 瞌睡' : ''}`}
                 width={showW(a.costume)}
                 height={SHOW_H}
                 isInteractive
@@ -483,7 +500,7 @@ export const register: Register = on => {
             <Box flexDirection="row" flexWrap="wrap">
               {CLIPS.map(c => (
                 <Box key={`o-${c.id}`} flexDirection="column" alignItems="center" marginRight={2} marginBottom={1}>
-                  <Svg source={drawSvg(c.id, SKINS[0], { box: { w: 40, h: 34 } })} alt={`Clawd · ${c.name}`} width={80} height={68} isInteractive />
+                  <Svg source={drawSvg(c.id, SKINS[0], { box: { w: 44, h: 38 } })} alt={`Clawd · ${c.name}`} width={88} height={76} isInteractive />
                   <Text color={MUTED}>{c.name}</Text>
                 </Box>
               ))}

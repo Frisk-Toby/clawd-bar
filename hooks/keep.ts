@@ -10,7 +10,7 @@ const cache = atom({ plugin: 'clawd-bar', key: 'cache' } as const, null as Cache
 const calib = atom({ plugin: 'clawd-bar', key: 'calib' } as const, EMPTY_CALIB, { shape: 'calib-1' })
 const ctx = atom({ plugin: 'clawd-bar', key: 'ctx' } as const, null as Ctx | null, { shape: 'ctx-2' })
 const keep = atom({ plugin: 'clawd-bar', key: 'keep' } as const, KEEP_OFF, { shape: 'keep-1' })
-const prefs = atom({ plugin: 'clawd-bar', key: 'prefs' } as const, DEFAULT_PREFS, { shape: 'prefs-7' })
+const prefs = atom({ plugin: 'clawd-bar', key: 'prefs' } as const, DEFAULT_PREFS, { shape: 'prefs-8' })
 
 // ---------- 续缓存 ----------
 // 开着时,缓存剩 SOON_MIN 分钟就以插件的名义自动发一条 1;模型按对话开头的规矩只回 1,

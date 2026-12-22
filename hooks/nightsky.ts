@@ -2,6 +2,8 @@
 // (方块月牙、阶梯云、* 星星),去掉 Clawd、标题和点线;画面按可用宽度往左延长,多铺几朵云和星星。
 // 每个字符格画成 CELL_W × CELL_H 像素;░ ▒ ▓ 用棋盘格抖动 / 透明度表示,保持像素味。
 
+import { aurora, ground, snowfall } from './winter'
+
 const CELL_W = 2
 const CELL_H = 4
 const ROWS = 9
@@ -83,7 +85,7 @@ const runs = (row: string, dimRow: boolean[]) => {
 }
 
 /** 像素夜景 Svg;cells = 宽多少个字符格,waiting = 等额度时月亮旁边飘 z。 */
-export const pixelSky = (cells: number, waiting = false): string => {
+export const pixelSky = (cells: number, waiting = false, winter = false): string => {
   const { text, dim } = skyGrid(cells)
   const w = text[0].length
   const W = w * CELL_W
@@ -180,7 +182,7 @@ export const pixelSky = (cells: number, waiting = false): string => {
         `<animate attributeName="opacity" values="0;1;0" dur="2.4s" begin="${d}s" repeatCount="indefinite"/>` +
         `<animate attributeName="y" values="14;4" dur="2.4s" begin="${d}s" repeatCount="indefinite"/></text>`).join('')
     : ''
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" shape-rendering="crispEdges">${defs}${stars}${meteors}${glow}${moonLayer}${cloudLayer}${zz}</svg>`
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" shape-rendering="crispEdges">${defs}${winter ? aurora(W, H, 7) : ''}${stars}${meteors}${glow}${moonLayer}${cloudLayer}${zz}${winter ? snowfall(W, H, 11) + ground(W, H) : ''}</svg>`
 }
 export const SKY_CELL_W = CELL_W
 export const SKY_PX_H = ROWS * CELL_H
