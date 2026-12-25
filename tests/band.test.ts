@@ -37,11 +37,44 @@ const mount = ($: any, props: object = PROPS, surface = 'desktop') =>
 const texts = async (band: any) => (await band.findAll({ type: 'Text' })).map((t: any) => t.text).join('')
 const svgs = async (band: any) => (await band.findAll({ type: 'Svg' })).filter((s: any) => s.props.alt !== 'Claude' && s.props.alt !== '深夜模式')
 
-test('还没有回复时:等待首次回复', async ($, on) => {
+const parts = async ($: any, props: object = PROPS, surface = 'desktop') => {
+  const band = await mount($, props, surface)
+  const n = (await band.findAll({ type: 'Text' })).length + (await band.findAll({ type: 'Svg' })).length + (await band.findAll({ type: 'Button' })).length
+  await band.unmount()
+  return n
+}
+
+test('首页(新会话还没发消息)什么都不画,桌面和终端都一样', async ($, on) => {
   await boot($, on, null)
+  expect(await parts($)).toBe(0)
+  expect(await parts($, PROPS, 'terminal')).toBe(0)
+  await $.classic.SessionStart({ source: 'startup' })
+  expect(await parts($)).toBe(0)
+})
+
+test('发出第一条消息就出现:先是等待首次回复', async ($, on) => {
+  on('turn.start', (_: unknown, e: any) => ({ turnId: e.turnId }))
+  await boot($, on, null)
+  await $.turn.start({ turnId: 't1', text: '你好' })
   const band = await mount($)
   expect(await texts(band)).toContain('等待首次回复')
+  expect((await svgs(band)).length > 1).toBe(true)
   await band.unmount()
+})
+
+test('正在干活时一定显示', async ($, on) => {
+  await boot($, on, null)
+  expect((await parts($, { ...PROPS, isWorking: true })) > 0).toBe(true)
+})
+
+test('恢复的旧会话(没给离开时长)和压缩后都照常显示,/clear 后收起', async ($, on) => {
+  await boot($, on, null)
+  await $.classic.SessionStart({ source: 'resume' })
+  expect((await parts($)) > 0).toBe(true)
+  await $.classic.SessionStart({ source: 'clear' })
+  expect(await parts($)).toBe(0)
+  await $.classic.SessionStart({ source: 'compact' })
+  expect((await parts($)) > 0).toBe(true)
 })
 
 test('缓存温热:一排各不相同的职业角色铺满左侧,最右是写着剩余分钟的圆环', async ($, on) => {
@@ -378,9 +411,12 @@ test('手动关掉的冬季主题,新会话里照样关着', async ($, on) => {
   mock.clock(on, { now: NOW })
   on('session.start', (_: unknown, e: any) => ({ cwd: e.cwd }))
   on('command.register', () => ({ value: { command: 'clawd' } }))
+  on('classic.SessionStart', () => ({}))
   on('session.usage', () => ({ value: { startedAt: 0, context: { window: 1000000 }, rateLimits: [] } }))
   await $.session.start({ surface: 'desktop', isInteractive: true, cwd: '/w' })
+  await $.classic.SessionStart({ source: 'resume', seconds_since_last_response: 600 })
   const band = await mount($)
+  expect((await svgs(band)).length > 1).toBe(true)
   expect((await svgs(band)).every((s: any) => flakes(s.props.source) === 0)).toBe(true)
   await band.unmount()
 })

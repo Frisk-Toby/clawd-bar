@@ -24,6 +24,6 @@ export type Keep = { on: boolean; sentFor: number; count: number }
 
 declare module 'claude-code' {
   interface PluginState {
-    'clawd-bar': { cache: Shaped<CacheMark | null>; prefs: Shaped<Prefs>; ctx: Shaped<Ctx | null>; calib: Shaped<Calib>; night: Shaped<Night>; panel: Shaped<boolean>; keep: Shaped<Keep> }
+    'clawd-bar': { cache: Shaped<CacheMark | null>; prefs: Shaped<Prefs>; ctx: Shaped<Ctx | null>; calib: Shaped<Calib>; night: Shaped<Night>; panel: Shaped<boolean>; keep: Shaped<Keep>; begun: Shaped<boolean> }
   }
 }

@@ -13,7 +13,7 @@ Windows 和 macOS 一样装，插件是同一份代码。不需要 clone 仓库�
    claude plugin list
    ```
    `list` 的输出里应该有 `clawd-bar@clawd-bar`，状态是 `✔ enabled`。
-2. 请用户**完全退出并重新打开 Claude 桌面版**：Windows 是右下角托盘里的 Claude 图标右键 → 退出；macOS 是 `⌘Q`。只关窗口不算。重新打开后，窄带会出现在输入框上方。
+2. 请用户**完全退出并重新打开 Claude 桌面版**：Windows 是右下角托盘里的 Claude 图标右键 → 退出；macOS 是 `⌘Q`。只关窗口不算。重新打开后，打开一个会话或发出第一条消息，窄带就会出现在输入框上方(还没开始对话的首页不显示，这是正常的)。
 
 > 找不到 `claude` 命令的话，桌面版自带的 CLI 在 `%USERPROFILE%\.local\bin\claude.exe`(Windows)或 `~/.local/bin/claude`(macOS / Linux)。
 >
@@ -44,5 +44,5 @@ claude plugin update clawd-bar@clawd-bar
 
 ## 出了问题
 
-- **窄带不显示**:先运行 `claude plugin update clawd-bar@clawd-bar` 再重启桌面版。还是不显示的话，在本文件夹运行 `claude plugin test .`,看看测试有没有失败。
+- **窄带不显示**:首页和刚 `/clear` 完的空会话本来就不显示，先发一条消息看看。发了还没有的话，运行 `claude plugin update clawd-bar@clawd-bar` 再重启桌面版。还是不显示的话，在本文件夹运行 `claude plugin test .`,看看测试有没有失败。
 - **改了代码**:要先把 `.claude-plugin/plugin.json` 的 `version` 升一位，否则桌面版不会加载新代码。

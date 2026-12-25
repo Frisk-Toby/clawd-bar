@@ -7,7 +7,7 @@
 它们陪你写代码，也替你盯着 prompt 缓存还剩多久。
 
 <img src="https://img.shields.io/badge/Claude_Code-plugin-d97757?style=flat-square" alt="Claude Code plugin">
-<img src="https://img.shields.io/badge/版本-1.3.2-c96c4f?style=flat-square" alt="version">
+<img src="https://img.shields.io/badge/版本-1.3.3-c96c4f?style=flat-square" alt="version">
 <img src="https://img.shields.io/badge/角色-17_个职业-e7b64f?style=flat-square" alt="17 costumes">
 <img src="https://img.shields.io/badge/测试-27_通过-7fc8a9?style=flat-square" alt="tests">
 <a href="https://github.com/Frisk-Toby/clawd-bar/releases/latest"><img src="https://img.shields.io/github/v/release/Frisk-Toby/clawd-bar?style=flat-square&color=b39ae6&label=发行版" alt="release"></a>
@@ -155,7 +155,7 @@ claude plugin install clawd-bar@clawd-bar
 | Windows | 右下角托盘里的 Claude 图标右键 → 退出(只关窗口不算) |
 | macOS | 按 `⌘Q` |
 
-重新打开后，窄带就会出现在输入框上方。在终端版 Claude Code 里也能用，只是图形会退化成一行文字进度条 `▰▰▰▰▰▰▱▱▱▱`。
+重新打开后，打开一个会话或发出第一条消息，窄带就会出现在输入框上方(还没开始对话的首页不显示)。在终端版 Claude Code 里也能用，只是图形会退化成一行文字进度条 `▰▰▰▰▰▰▱▱▱▱`。
 
 ### 更新
 

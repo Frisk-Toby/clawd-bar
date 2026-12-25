@@ -29,6 +29,8 @@ const keep = atom({ plugin: 'clawd-bar', key: 'keep' } as const, KEEP_OFF, { sha
 const night = atom({ plugin: 'clawd-bar', key: 'night' } as const, NIGHT_OFF, { shape: 'night-2' })
 const panel = atom({ plugin: 'clawd-bar', key: 'panel' } as const, false, { shape: 'panel-1' })
 const prefs = atom({ plugin: 'clawd-bar', key: 'prefs' } as const, DEFAULT_PREFS, { shape: 'prefs-8' })
+/** 这个会话里有没有对话。首页(新会话还没发消息)和刚 /clear 完都是 false,窄条不出现。 */
+const begun = atom({ plugin: 'clawd-bar', key: 'begun' } as const, false, { shape: 'begun-1' })
 
 // ---------- 小动作的状态(只活在这个会话进程里,不用存) ----------
 const antics = { lastUserAt: 0, lastDoneAt: 0, compacting: false, popUntil: 0, wakeUntil: 0, stretchUntil: 0, stretchers: 0 }
@@ -100,6 +102,8 @@ export const register: Register = on => {
   // 恢复或分叉的会话知道离开了多久;clear / compact 后缓存重新开始。
   on('classic.SessionStart', async ($, e, next) => {
     const r = await next(e)
+    // 恢复、分叉、压缩后都有对话在;clear 清空。startup 不写(默认就是空),免得它来得比第一条消息晚时又改回去。
+    if (e.source !== 'startup') await update($, begun, () => e.source !== 'clear')
     if (e.source === 'clear' || e.source === 'compact') {
       await update($, cache, () => null)
     } else if ((e.source === 'resume' || e.source === 'fork') && typeof e.seconds_since_last_response === 'number') {
@@ -110,6 +114,7 @@ export const register: Register = on => {
 
   on('turn.start', async ($, e, next) => {
     if (!e.agentId) {
+      await update($, begun, () => true)
       turns.main = e.turnId
       // 只有插件刚发出去的那条 1 算续缓存;用户自己打的 1 是正常一轮。
       turns.keep = turns.keepSent && isKeep(e.text) ? e.turnId : null
@@ -265,6 +270,8 @@ export const register: Register = on => {
   // ---------- 窄条 ----------
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     if (e.props.hasSurvey) return next(e)
+    // 首页(还没有对话)不出现;有缓存记录或正在干活时一定显示。
+    if (!(await read($, begun)) && !(await read($, cache)) && !e.props.isWorking) return next(e)
     const ui = $.ui.resolve(e)
     const { Box, Text, Button } = ui
     const Svg = e.surface !== 'terminal' && 'Svg' in ui ? ui.Svg : null
